@@ -1,4 +1,7 @@
 import { isTauri } from '@tauri-apps/api/core';
 import type { Plateforme } from './types.ts';
+import { web } from './web.ts';
+import { windows } from './windows.ts';
 
-export const pf: Plateforme = isTauri() ? (await import('./windows.ts')).windows : (await import('./web.ts')).web;
+// Les deux sont importées d'emblée : elles pèsent peu, et rien n'attend au chargement.
+export const pf: Plateforme = isTauri() ? windows : web;

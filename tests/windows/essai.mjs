@@ -77,8 +77,8 @@ try {
   console.log('ok  coffre à clés de Windows');
 
   await p.locator('summary', { hasText: 'LM Studio' }).click();
-  await p.getByLabel('Adresse', { exact: true }).fill('http://127.0.0.1:9/v1');
-  await p.getByLabel('Adresse', { exact: true }).press('Tab');
+  await p.locator('details[open]').getByLabel('Adresse', { exact: true }).fill('http://127.0.0.1:9/v1');
+  await p.locator('details[open]').getByLabel('Adresse', { exact: true }).press('Tab');
   await p.locator('details[open]').getByRole('button', { name: 'Tester la connexion' }).click();
   await p.getByText('LM Studio est injoignable').waitFor({ timeout: 15000 });
   console.log('ok  serveur local absent : message clair');

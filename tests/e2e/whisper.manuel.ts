@@ -7,7 +7,7 @@ const n = await chromium.launch({ args: ['--mute-audio'] });
 const p = await (await n.newContext()).newPage();
 p.on('console', (m) => m.type() === 'error' && console.log('console', m.text().slice(0, 300)));
 await p.addInitScript(() => localStorage.setItem('cortex:reglages', JSON.stringify({ transcription: 'appareil' })));
-await p.goto('http://localhost:4190/cortex/#jour');
+await p.goto('http://localhost:4195/cortex/#jour');
 await p.waitForTimeout(1500);
 const son = readFileSync(process.env['SON']!).toString('base64');
 await p.evaluate(async (b) => {

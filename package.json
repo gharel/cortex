@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "vite --port 1430 --strictPort",
     "build": "vite build",
-    "apercu": "vite preview --port 4190 --strictPort",
+    "apercu": "vite preview --port 4195 --strictPort",
     "types": "tsc --noEmit",
     "test": "vitest run --dir tests/coeur",
     "check": "npm run types && npm run test",
