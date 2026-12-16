@@ -41,6 +41,13 @@ jobs:
         run: |
           $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~ --remap-path-prefix=$PWD=cortex"
           npm run tauri build
+      # Sur cette machine, WebView2 ignore WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS : on passe par la stratégie.
+      - name: Ouvrir le port de pilotage
+        shell: pwsh
+        run: |
+          $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $k -Force | Out-Null
+          Set-ItemProperty $k 'cortex.exe' '--remote-debugging-port=9347 --mute-audio'
       - name: Essayer l'application construite
         run: node tests/windows/essai.mjs
       - name: Publier la version
