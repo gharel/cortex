@@ -1,0 +1,56 @@
+name: Version Windows
+
+# Une étiquette vX.Y.Z construit l'installateur, l'essaie, puis publie la version.
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publier:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Versions et journal concordent
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if (-not (Select-String -Path src-tauri/Cargo.toml -Pattern "^version = `"$([regex]::Escape($v))`"" -Quiet)) { throw "Cargo.toml n'est pas en $v." }
+          if (-not (Select-String -Path CHANGELOG.md -Pattern "^## $([regex]::Escape($v)) " -Quiet)) { throw "CHANGELOG.md n'a pas de section $v." }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$v") { throw "L'étiquette ne correspond pas à $v." }
+          "VERSION=$v" >> $env:GITHUB_ENV
+      - run: npm ci
+      - run: npm run check
+      - name: Tests de la partie Windows
+        working-directory: src-tauri
+        run: |
+          New-Item -ItemType Directory -Force ../dist-windows | Out-Null
+          cargo test --locked --lib
+      - name: Construire (sans chemin de la machine dans le programme)
+        shell: pwsh
+        run: |
+          $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~ --remap-path-prefix=$PWD=cortex"
+          npm run tauri build
+      - name: Essayer l'application construite
+        run: node tests/windows/essai.mjs
+      - name: Publier la version
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $f = "src-tauri/target/release/bundle/nsis/Cortex_${env:VERSION}_x64-setup.exe"
+          $t = (Get-Content CHANGELOG.md -Raw) -split '(?m)^## ' | Where-Object { $_.StartsWith("$env:VERSION ") }
+          $corps = ($t -split "\n", 2)[1].Trim() + "`n`nInstallateur non signé : Windows peut afficher un avertissement au premier lancement.`n`nSHA-256 : ``$((Get-FileHash $f).Hash.ToLower())``"
+          $corps | Out-File notes.md -Encoding utf8NoBOM
+          gh release create $env:GITHUB_REF_NAME --verify-tag --title "Cortex $env:VERSION" --notes-file notes.md $f

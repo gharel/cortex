@@ -1,0 +1,96 @@
+// Faux GitHub et fausses IA, en mémoire : l'application exécute son vrai code de synchro et d'appel.
+import { createHash } from 'node:crypto';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
+
+const sha = (b: Buffer) => createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex');
+
+export class FauxGitHub {
+  blobs = new Map<string, Buffer>();
+  arbres = new Map<string, Map<string, string>>();
+  commits = new Map<string, string>();
+  tete = 'c0';
+  n = 0;
+  jetons: string[] = [];
+  constructor(fichiers: Record<string, string>) {
+    const a = new Map(Object.entries(fichiers).map(([c, t]) => [c, this.blob(Buffer.from(t))]));
+    this.arbres.set('a0', a);
+    this.commits.set('c0', 'a0');
+  }
+  blob(b: Buffer): string {
+    const s = sha(b);
+    this.blobs.set(s, b);
+    return s;
+  }
+  fichiers = () => Object.fromEntries([...this.arbres.get(this.commits.get(this.tete)!)!].map(([c, s]) => [c, this.blobs.get(s)!.toString()]));
+  async brancher(ctx: BrowserContext): Promise<void> {
+    await ctx.route('https://api.github.com/**', async (r) => {
+      const q = r.request();
+      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+      if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+      const json = (v: unknown, status = 200) => r.fulfill({ status, headers: cors, json: v });
+      this.jetons.push(q.headers()['authorization'] ?? '');
+      if (q.headers()['authorization'] !== 'Bearer bon-jeton') return json({}, 401);
+      const u = new URL(q.url());
+      const p = u.pathname.replace('/repos/moi/notes/git', '');
+      const corps = q.postData() ? JSON.parse(q.postData()!) : {};
+      if (p === '/ref/heads/main') return json({ object: { sha: this.tete } });
+      if (q.method() === 'GET' && p.startsWith('/trees/')) return json({ truncated: false, tree: [...this.arbres.get(this.commits.get(p.slice(7))!)!].map(([path, s]) => ({ path, type: 'blob', mode: '100644', sha: s })) });
+      if (q.method() === 'GET') return r.fulfill({ headers: cors, body: this.blobs.get(p.slice(7))! });
+      if (p === '/blobs') return json({ sha: this.blob(Buffer.from(corps.content, 'base64')) });
+      if (p === '/trees') {
+        const a = new Map(this.arbres.get(this.commits.get(corps.base_tree)!)!);
+        for (const e of corps.tree) if (e.sha === null) a.delete(e.path); else a.set(e.path, e.sha ?? this.blob(Buffer.from(e.content)));
+        this.arbres.set(`a${++this.n}`, a);
+        return json({ sha: `a${this.n}` });
+      }
+      if (p === '/commits') {
+        this.commits.set(`c${++this.n}`, corps.tree);
+        this.parents.set(`c${this.n}`, corps.parents[0]);
+        return json({ sha: `c${this.n}` });
+      }
+      if (q.method() === 'PATCH') {
+        if (this.parents.get(corps.sha) !== this.tete) return json({}, 422);
+        this.tete = corps.sha;
+        return json({});
+      }
+      return json({}, 404);
+    });
+  }
+  parents = new Map<string, string>();
+}
+
+export const COFFRE = {
+  'AGENTS.md': '# Règles\n\nRéponses courtes.\n',
+  '10 INBOX/Idée banc.md': '---\ntype: note\n---\n# Idée banc\n\nUn banc le long de la rambarde.\n',
+  '20 RESOURCES/Bois.md': '# Bois\n\n- **Kwila** : résiste aux termites\n\nVoir [[Huiler]] et [[Absente]].\n\n<script>window.pirate=1</script>\n\n![x](https://exemple.invalid/a.png)\n',
+  '20 RESOURCES/Huiler.md': '# Huiler\n\nUne fois par an.\n',
+  '30 PROJECTS/Terrasse.md': '---\ntype: projet\nclient: "[[Bois]]"\n---\n# Terrasse\r\n\n## Tâches\n\n- [ ] Commander les lames [due:: 2026-12-18]\n- [ ] Arroser [due:: 2026-12-16] [repeat:: every 2 days]\n- [x] Choisir\n\nLe bois : [[Bois|choisi ici]]. #maison\n'.replace('\r', ''),
+  '.obsidian/app.json': '{}',
+};
+
+export async function ouvrir(page: Page, hash = '', reglages: object = {}): Promise<void> {
+  await page.clock.setFixedTime(new Date('2026-12-16T09:12:00+11:00'));
+  await page.addInitScript((r) => {
+    if (!localStorage.getItem('cortex:reglages')) localStorage.setItem('cortex:reglages', JSON.stringify(r));
+    speechSynthesis.speak = () => {};
+    HTMLMediaElement.prototype.play = async () => {};
+  }, reglages);
+  await page.goto(`./${hash}`);
+  await expect(page.locator('h1').first()).toBeVisible();
+}
+/** Relie l'appareil au faux dépôt par les réglages, comme un utilisateur. */
+export async function relier(page: Page, appareil: string): Promise<void> {
+  await ouvrir(page, '#reglages');
+  await page.getByLabel('Nom de cet appareil').fill(appareil);
+  await page.getByLabel('Dépôt GitHub privé').fill('https://github.com/moi/notes');
+  await page.getByLabel('Jeton GitHub').fill('bon-jeton');
+  await page.getByLabel('Jeton GitHub').press('Enter');
+  await expect(page.getByText(/Synchronisé à/).filter({ visible: true }).first()).toBeVisible();
+}
+export async function synchroniser(page: Page): Promise<void> {
+  const avant = page.url();
+  await page.evaluate(() => (location.hash = 'reglages'));
+  await Promise.all([page.waitForResponse(/\/git\/ref\/heads/), page.getByRole('button', { name: 'Synchroniser', exact: true }).click()]);
+  await expect(page.getByRole('button', { name: 'Synchroniser', exact: true })).toBeEnabled();
+  await page.evaluate((h) => (location.hash = h), new URL(avant).hash);
+}

@@ -1,0 +1,59 @@
+# Architecture
+
+```
+        interface commune (Preact, CodeMirror)      src/ui
+                        |
+        état, capture, rappels, assistant           src/*.ts
+                        |
+        cœur sans dépendance à l'écran              src/coeur
+            |                           |
+   Windows (Tauri, Rust)          navigateur        src/plateforme
+   dossier réel + git             IndexedDB + API GitHub
+            \______ dépôt GitHub privé ______/
+```
+
+## Choix
+
+| Besoin | Choix | Raison |
+|---|---|---|
+| Base commune | TypeScript, Preact, Vite | Une seule interface pour trois supports |
+| Windows | Tauri 2 | Vrais fichiers, coffre à clés, appels au réseau local |
+| Téléphone | PWA | Pas de Mac ni de compte développeur payant |
+| Éditeur | CodeMirror 6 | Garde le Markdown intact ; les éditeurs riches réécrivent le fichier |
+| Synchro | Dépôt GitHub privé | Historique complet, sans serveur à tenir |
+| Transcription | Whisper small, dans un fil à part | Gratuit, et le son ne quitte pas l’appareil ; OpenAI en option |
+
+## Synchronisation
+
+Chaque appareil garde le dernier état commun (« base »). Pour chaque fichier, on compare base, local et distant par empreinte git :
+
+- un seul côté a changé : sa version passe ;
+- les deux ont changé : fusion à trois textes. En cas d’échec, la version du dépôt reste en place et celle de l’appareil devient `Nom (conflit, appareil, date).md` ;
+- modifié d’un côté, supprimé de l’autre : la modification est gardée.
+
+L’envoi précède l’écriture locale. Toute écriture vérifie l’empreinte attendue : une frappe faite pendant le réseau n’est jamais écrasée, elle est fusionnée au tour suivant. Le test `synchro.test.ts` rejoue 300 scénarios au hasard et vérifie qu’aucune ligne ne disparaît.
+
+Windows applique les mêmes règles avec la commande `git` (`src-tauri/src/synchro.rs`). Les nouveaux fichiers des dossiers cachés ne sont pas envoyés : les extensions d’Obsidian y rangent parfois des clés.
+
+## Formats
+
+- Son, dessin (`.svg`) et photo : fichiers à côté de la note, intégrés par `![[fichier]]`. Les photos sont réduites à 2 000 px et perdent leur position GPS.
+- Tâche : `- [ ] Titre [due:: 2026-12-18] [repeat:: every week]`, format Dataview lu par Tasks. Les symboles 📅 et 🔁 sont lus aussi.
+- Heure de rappel, propre à Cortex : `[rappel:: 2026-12-18T08:00]`.
+- `.cortex/` : propositions de l’assistant, demandes du téléphone au PC, tâches planifiées.
+
+## Assistant
+
+- Le contenu des notes est transmis comme donnée, entre balises, avec la consigne de ne pas l’exécuter. Si le coffre contient `AGENTS.md`, il sert de règles.
+- L’assistant ne sait ni supprimer ni écrire. Sa réponse est vérifiée : une opération sur une note non fournie fait refuser l’ensemble.
+- Une proposition acceptée est fusionnée avec la note si elle a changé entre-temps.
+- Seules les notes réellement fournies au modèle peuvent être citées comme sources.
+
+## Limites
+
+1. **Modèle local depuis un téléphone** : une page HTTPS ne peut pas appeler le PC. La demande passe par la synchro et attend que l’application Windows soit ouverte.
+2. **Clés sur le web** : chiffrées par une clé non exportable, mais un script exécuté dans la page pourrait les utiliser. D’où une règle CSP stricte, et le conseil d’un plafond de dépense.
+3. **Rappels, application fermée** : il faut le [relais](RELAIS.md). Sur Windows, Cortex reste près de l’horloge quand on ferme sa fenêtre.
+4. **Médias** : git garde tout. Au-delà de quelques centaines de mégaoctets de sons et de photos, la synchro ralentit.
+5. **Renommer** en changeant seulement la casse n’est pas possible sous Windows.
+6. **Installateur non signé**, sans mise à jour automatique sur Windows.

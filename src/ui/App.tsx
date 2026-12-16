@@ -1,0 +1,160 @@
+import { signal } from '@preact/signals';
+import { useEffect } from 'preact/hooks';
+import { propositions } from '../assistant.ts';
+import { voix } from '../capture.ts';
+import { avis, direErreur, lancerSynchro, ouvert, pret, relire, synchro } from '../etat.ts';
+import { pf } from '../plateforme/index.ts';
+import { progres } from '../transcription.ts';
+import { Assistant } from './assistant.tsx';
+import { Capture } from './capture.tsx';
+import { aller, heureLisible, Icone, route, type Ecran, type NomIcone } from './commun.tsx';
+import { Graphe } from './graphe.tsx';
+import { Jour } from './jour.tsx';
+import { Notes } from './notes.tsx';
+import { Reglages } from './reglages.tsx';
+
+const ECRANS: [Ecran, string, NomIcone][] = [
+  ['jour', 'Aujourd’hui', 'calendar-check'], ['notes', 'Notes', 'file-text'], ['capture', 'Capturer', 'plus'],
+  ['assistant', 'Assistant', 'sparkles'], ['graphe', 'Graphe', 'waypoints'], ['reglages', 'Réglages', 'settings'],
+];
+
+// ---------- Thème : système, clair, sombre (clé commune aux outils de gharel.github.io) ----------
+type Theme = 'light' | 'dark' | undefined;
+const theme = signal<Theme>(document.documentElement.dataset['theme'] as Theme);
+const THEMES: Theme[] = [undefined, 'light', 'dark'];
+function changerTheme() {
+  const t = THEMES[(THEMES.indexOf(theme.value) + 1) % 3];
+  theme.value = t;
+  if (t) document.documentElement.dataset['theme'] = t;
+  else delete document.documentElement.dataset['theme'];
+  try {
+    if (t) localStorage.setItem('skazy-outils:theme', t);
+    else localStorage.removeItem('skazy-outils:theme');
+  } catch {
+    // Le choix dure le temps de la session.
+  }
+}
+function BoutonTheme() {
+  const [nom, icone]: [string, NomIcone] = theme.value === 'light' ? ['clair', 'sun'] : theme.value === 'dark' ? ['sombre', 'moon'] : ['celui du système', 'contrast'];
+  return (
+    <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" onClick={changerTheme} aria-label={`Thème : ${nom}. Changer de thème`}>
+      <Icone nom={icone} />
+    </button>
+  );
+}
+
+const Marque = () => (
+  <span class="ui-appbar__brand">
+    <svg class="ui-appbar__icon" aria-hidden="true" viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="14" fill="var(--primary)" />
+      <path fill="var(--primary-foreground)" d="M17 26a15 15 0 0 1 30 0v12H17Z" />
+      <path fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="var(--primary-foreground)" stroke-width="6.5" d="M20.5 35c0 7-2.5 10-8.5 10M28.2 37c0 8-1.7 13-7.2 15M43.5 35c0 7 2.5 10 8.5 10M35.8 37c0 8 1.7 13 7.2 15" />
+      <g fill="var(--primary)"><circle cx="26" cy="27" r="3" /><circle cx="38" cy="27" r="3" /></g>
+    </svg>
+    Cortex
+  </span>
+);
+// Pas de lien dans l'application Windows, comme pour Clean.
+const LienPerso = () =>
+  pf.genre === 'web' ? <a class="ui-btn ui-btn--ghost ui-btn--icon ui-gh" href="https://gharel.github.io/perso/" aria-label="Projets perso de Guillaume Harel" dangerouslySetInnerHTML={{ __html: GH }} /> : null;
+const GH = '<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false"> <rect class="ui-gh__tuile" width="100" height="100" rx="24" /> <path class="ui-gh__lettres" d="M29.88 55.24Q25.46 55.24 22.6 54.51Q19.74 53.78 18.37 52.3Q17 50.82 17 48.58Q17 46.5 18.34 44.96Q19.68 43.42 22.52 42.55Q25.37 41.68 29.88 41.68Q30.78 41.68 31.71 41.68Q32.65 41.68 33.55 41.68H45.43V45.6Q43.41 45.69 41.34 45.4Q39.27 45.1 37.53 44.6L37.19 44.14Q38.59 44.57 39.85 45.26Q41.11 45.94 41.89 46.9Q42.66 47.87 42.66 49.21Q42.66 51.14 41.34 52.49Q40.02 53.84 37.21 54.54Q34.39 55.24 29.88 55.24ZM36.51 64.08V63.24Q36.51 62.3 35.68 62.13Q34.86 61.96 33.08 61.96H24.4Q22.2 61.96 20.84 61.65Q19.49 61.34 18.79 60.81Q18.09 60.28 17.86 59.64Q17.62 59.01 17.62 58.38Q17.62 57.05 18.62 56.28Q19.61 55.52 21.67 55.21Q23.72 54.9 26.89 54.9L29.88 55.24Q27.27 55.24 26.24 55.51Q25.21 55.77 25.21 56.55Q25.21 56.98 25.62 57.19Q26.02 57.39 26.71 57.39H35.88Q38.96 57.39 40.74 57.84Q42.51 58.29 43.24 59.36Q43.97 60.44 43.97 62.3V64.08ZM29.88 51.17Q31.93 51.17 33.19 50.84Q34.45 50.51 35.01 49.95Q35.57 49.39 35.57 48.71Q35.57 47.93 35.01 47.37Q34.45 46.81 33.21 46.5Q31.96 46.19 29.88 46.19Q27.83 46.19 26.55 46.5Q25.27 46.81 24.68 47.37Q24.09 47.93 24.09 48.71Q24.09 49.39 24.67 49.95Q25.24 50.51 26.52 50.84Q27.79 51.17 29.88 51.17ZM67.3 57.39V51.73Q67.3 50.33 66.74 49.36Q66.18 48.4 64.77 47.92Q63.35 47.43 60.77 47.43Q59.31 47.43 57.92 47.7Q56.54 47.96 55.43 48.34Q54.33 48.71 53.68 49.08L53.61 47.59Q53.74 47.12 54.47 46.17Q55.2 45.22 56.6 44.18Q58 43.14 60.13 42.41Q62.26 41.68 65.19 41.68Q67.02 41.68 68.73 42.02Q70.44 42.36 71.8 43.16Q73.15 43.95 73.96 45.29Q74.77 46.62 74.77 48.62V57.39ZM46.52 57.39V35.92H53.99V57.39Z" /> <circle class="ui-gh__point" cx="79.65" cy="54.03" r="3.35" /> </svg>';
+
+function EtatSynchro({ court }: { court?: boolean }) {
+  const s = synchro.value;
+  const [icone, texte]: [NomIcone, string] = {
+    non: ['cloud-off', 'Synchro non réglée'] as [NomIcone, string],
+    cours: ['refresh-cw', 'Synchronisation…'] as [NomIcone, string],
+    ok: ['cloud-check', `Synchronisé à ${s.quand ? heureLisible(s.quand) : ''}`] as [NomIcone, string],
+    'hors-ligne': ['cloud-off', 'Hors ligne : tout est gardé ici'] as [NomIcone, string],
+    echec: ['cloud-alert', s.message ?? 'La synchro a échoué'] as [NomIcone, string],
+  }[s.etat];
+  const agir = () => (s.etat === 'non' ? aller('reglages') : void lancerSynchro());
+  return court ? (
+    <button type="button" class={`ui-btn ui-btn--ghost ui-btn--icon etat-court ${s.etat}`} onClick={agir} aria-label={`${texte}. ${s.etat === 'non' ? 'Régler' : 'Synchroniser'}`}><Icone nom={icone} /></button>
+  ) : (
+    <button type="button" class={`etat att ${s.etat}`} onClick={agir}><Icone nom={icone} />{texte}</button>
+  );
+}
+
+function Nav({ classe, n }: { classe: string; n: number }) {
+  return (
+    <nav class={classe} aria-label="Écrans">
+      {ECRANS.slice(0, n).map(([id, nom, icone]) => (
+        <button type="button" key={id} onClick={() => aller(id)} {...(route.value.ecran === id && { 'aria-current': 'page' as const })}>
+          <Icone nom={icone} />
+          <span>{nom}{id === 'assistant' && propositions.value.length > 0 && <span class="nombre" aria-label={`, ${propositions.value.length} à valider`}>{propositions.value.length}</span>}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+const Accueil = () => (
+  <div class="accueil">
+    <h1>Ouvre tes notes</h1>
+    <p>Choisis le dossier de tes notes Markdown, par exemple ton coffre Obsidian. Cortex les lit sur place, sans les convertir.</p>
+    <div>
+      <button type="button" class="ui-btn" onClick={() => void pf.choisirDossier?.().then(async (d) => {
+        if (!d) return;
+        ouvert.value = d;
+        await relire();
+        void lancerSynchro();
+      }).catch(direErreur)}>Choisir le dossier</button>
+    </div>
+  </div>
+);
+
+export function App() {
+  const { ecran } = route.value;
+  useEffect(() => {
+    const touche = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k') return;
+      e.preventDefault();
+      aller('notes');
+      setTimeout(() => document.getElementById('cherche')?.focus(), 50);
+    };
+    const message = (e: MessageEvent<{ type?: string; hash?: string }>) => void (e.data?.type === 'ouvrir' && e.data.hash && (location.hash = e.data.hash));
+    addEventListener('keydown', touche);
+    navigator.serviceWorker?.addEventListener('message', message);
+    return () => {
+      removeEventListener('keydown', touche);
+      navigator.serviceWorker?.removeEventListener('message', message);
+    };
+  }, []);
+  useEffect(() => {
+    document.title = `${ECRANS.find(([id]) => id === ecran)![1]} · Cortex`;
+  }, [ecran]);
+  const ferme = pf.genre === 'windows' && ouvert.value === null;
+  return (
+    <>
+      <div class="app">
+        <aside class="cote" aria-label="Barre latérale">
+          <div class="ui-appbar"><Marque /><div class="ui-appbar__actions"><BoutonTheme /><LienPerso /></div></div>
+          <Nav classe="nav" n={6} />
+          <EtatSynchro />
+        </aside>
+        <div>
+          <header class="haut ui-appbar">
+            <Marque />
+            <div class="ui-appbar__actions">
+              <EtatSynchro court />
+              <BoutonTheme />
+              <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" onClick={() => aller('reglages')} aria-label="Réglages"><Icone nom="settings" /></button>
+              <LienPerso />
+            </div>
+          </header>
+          <main>
+            {voix.value.etat === 'cours' && ecran !== 'capture' && <button type="button" class="ui-btn ui-btn--outline bandeau" onClick={() => aller('capture/voix')}><Icone nom="mic" />Dictée en cours : y revenir</button>}
+            {progres.value && <p class="att bandeau" role="status">{progres.value}</p>}
+            {ferme ? (pret.value || ouvert.value === null) && <Accueil /> : !pret.value ? <p class="att">Lecture des notes…</p>
+              : ecran === 'jour' ? <Jour /> : ecran === 'notes' ? <Notes /> : ecran === 'capture' ? <Capture /> : ecran === 'assistant' ? <Assistant /> : ecran === 'graphe' ? <Graphe /> : <Reglages />}
+          </main>
+        </div>
+      </div>
+      <Nav classe="bas" n={5} />
+      <div id="avis" role={avis.value?.erreur ? 'alert' : 'status'} hidden={!avis.value}>
+        {avis.value && <><span>{avis.value.texte}</span>{avis.value.action && <button type="button" onClick={() => { avis.value?.action?.faire(); avis.value = null; }}>{avis.value.action.nom}</button>}</>}
+      </div>
+    </>
+  );
+}

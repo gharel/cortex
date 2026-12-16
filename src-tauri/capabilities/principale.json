@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "principale",
+  "description": "La fenêtre de Cortex : ses commandes, le choix d'un dossier, les notifications, les liens et le réseau. Ni fichiers hors du coffre, ni shell.",
+  "windows": ["principale"],
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "notification:default",
+    { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://*" }, { "url": "http://*" }, { "url": "mailto:*" }] },
+    { "identifier": "http:default", "allow": [{ "url": "https://*:*" }, { "url": "http://*:*" }] }
+  ]
+}

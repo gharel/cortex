@@ -1,0 +1,19 @@
+node_modules/
+dist/
+dist-windows/
+test-results/
+playwright-report/
+target/
+src-tauri/gen/
+*.local
+.env*
+docs/captures/
+# Brouillons de conception, gardés sur le poste seulement
+maquette/
+docs/PLAN.md
+docs/controle.cjs
+docs/montage.cjs
+docs/icones/
+docs/adr/
+docs/pc.png
+docs/pc-sombre.png

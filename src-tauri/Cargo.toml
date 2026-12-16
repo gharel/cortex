@@ -1,0 +1,42 @@
+[package]
+name = "cortex"
+description = "Cortex : notes Markdown et second cerveau"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/gharel/cortex"
+
+[lib]
+name = "cortex_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cortex"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.22"
+keyring = { version = "3", features = ["windows-native"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-http = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
