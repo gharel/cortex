@@ -10,11 +10,11 @@ test('capture une note, la retrouve, la modifie et la garde au rechargement', as
   await page.getByRole('button', { name: 'Enregistrer la note' }).click();
   await page.getByRole('button', { name: 'Ouvrir' }).click();
   await expect(page.getByRole('heading', { name: 'Idée : étagère' })).toBeVisible();
-  await page.getByRole('button', { name: 'Markdown' }).click();
+  await page.getByRole('button', { name: 'Modifier', exact: true }).click();
   await page.locator('.cm-content').click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type('Ajout final');
-  await page.getByRole('button', { name: 'Lecture' }).click();
+  await page.getByRole('button', { name: 'Lire', exact: true }).click();
   await expect(page.locator('.rendu')).toContainText('Ajout final');
   await page.reload();
   await expect(page.locator('.rendu')).toContainText('Ajout final');
@@ -53,7 +53,7 @@ test('deux appareils : fusion, puis conflit gardé en double', async ({ browser 
   await relier(tel, 'iPhone');
   const ecrire = async (p: typeof pc, c: string, touche: string, t: string) => {
     await aller(p, note(c));
-    await p.getByRole('button', { name: 'Markdown' }).click();
+    await p.getByRole('button', { name: 'Modifier', exact: true }).click();
     await p.locator('.cm-content').click();
     await p.keyboard.press(touche);
     await p.keyboard.type(t);
@@ -78,12 +78,12 @@ test('deux appareils : fusion, puis conflit gardé en double', async ({ browser 
   await b.close();
 });
 
-test('refuse un mauvais jeton avec un message clair', async ({ page, context }) => {
+test('refuse une mauvaise clé avec un message clair', async ({ page, context }) => {
   await new FauxGitHub(COFFRE).brancher(context);
-  await ouvrir(page, '#reglages', { depot: 'moi/notes' });
-  await page.getByLabel('Jeton GitHub').fill('mauvais');
-  await page.getByLabel('Jeton GitHub').press('Enter');
-  await expect(page.getByText('GitHub refuse le jeton : il est faux ou expiré.').first()).toBeVisible();
+  await ouvrir(page, '#reglages/notes', { depot: 'moi/notes' });
+  await page.getByLabel('Clé d’accès GitHub').fill('mauvais');
+  await page.getByLabel('Clé d’accès GitHub').press('Enter');
+  await expect(page.getByText('GitHub refuse la clé : elle est fausse ou expirée.').first()).toBeVisible();
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('mauvais');
 });
 
@@ -93,9 +93,9 @@ test('déplace une note et met à jour les liens', async ({ page, context }) => 
   await relier(page, 'PC');
   await aller(page, note('20 RESOURCES/Bois.md'));
   await page.getByRole('button', { name: 'Renommer ou déplacer' }).click();
-  await page.getByLabel('Nom du fichier').fill('Essences');
-  await page.getByRole('button', { name: 'Déplacer', exact: true }).click();
-  await expect(page.locator('.chemin')).toHaveText('20 RESOURCES / Essences.md');
+  await page.getByLabel('Nom', { exact: true }).fill('Essences');
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expect(page.locator('.chemin')).toHaveText('20 RESOURCES / Essences');
   await synchroniser(page);
   const f = g.fichiers();
   expect(f['20 RESOURCES/Bois.md']).toBeUndefined();
@@ -112,7 +112,7 @@ test('capture voix, dessin, photo et lien avec leurs fichiers', async ({ page, c
   await page.waitForTimeout(1500);
   await page.getByRole('button', { name: 'Arrêter' }).click();
   await page.getByRole('button', { name: 'Enregistrer la note' }).click();
-  await expect(page.locator('#avis')).toContainText('10 INBOX');
+  await expect(page.locator('#avis')).toContainText('À trier');
   await aller(page, 'capture/dessin');
   const b = (await page.locator('#toile').boundingBox())!;
   await page.mouse.move(b.x + 40, b.y + 40);
@@ -144,7 +144,7 @@ test('marche hors ligne et envoie au retour du réseau', async ({ page, context 
   await page.evaluate(() => navigator.serviceWorker.ready);
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Réglages' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Notes et synchro' })).toBeVisible();
   await aller(page, 'capture/texte');
   await page.getByLabel('Texte de la note').fill('Écrite hors ligne');
   await page.getByRole('button', { name: 'Enregistrer la note' }).click();
@@ -167,4 +167,89 @@ test('ajoute une tâche avec rappel et notifie à l’heure', async ({ page, con
   await page.getByRole('button', { name: 'Ajouter' }).click();
   await expect(page.getByText('aujourd’hui, 09 h 10')).toBeVisible();
   await expect.poll(() => page.evaluate(() => (window as unknown as { vues: string[] }).vues), { timeout: 30000 }).toEqual(['Appeler le garage']);
+});
+
+test('une tâche sans date reste visible, se reporte, se modifie et se supprime avec retour', async ({ page, context }) => {
+  const g = new FauxGitHub(COFFRE);
+  await g.brancher(context);
+  await relier(page, 'PC');
+  await aller(page, 'jour');
+  await page.getByLabel('Nouvelle tâche').fill('Acheter des vis');
+  await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await expect(page.locator('#avis')).toContainText('Tâche ajoutée, sans date.');
+  const sansDate = page.locator('.groupe', { has: page.getByRole('heading', { name: /Sans date/ }) });
+  await expect(sansDate).toContainText('Acheter des vis');
+  await sansDate.getByRole('button', { name: 'Modifier : Acheter des vis' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Demain' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(sansDate).toHaveCount(0);
+  await page.getByRole('button', { name: 'Modifier : Arroser' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Lundi prochain' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click();
+  await page.getByRole('button', { name: 'Modifier : Commander les lames' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Supprimer la tâche' }).click();
+  await expect(page.getByRole('button', { name: 'Modifier : Commander les lames' })).toHaveCount(0);
+  await page.locator('#avis').getByRole('button', { name: 'Annuler' }).click();
+  await expect(page.getByRole('button', { name: 'Modifier : Commander les lames' })).toBeVisible();
+  await synchroniser(page);
+  const f = g.fichiers();
+  expect(Object.values(f).join('\n')).toContain('- [ ] Acheter des vis [due:: 2026-12-17]');
+  expect(f['30 PROJECTS/Terrasse.md']).toContain('- [ ] Arroser [due:: 2026-12-21] [repeat:: every 2 days]');
+});
+
+test('barre de mise en forme, suppression annulable, nouvelle note dans le dossier courant', async ({ page, context }) => {
+  const g = new FauxGitHub(COFFRE);
+  await g.brancher(context);
+  await relier(page, 'PC');
+  await aller(page, note('20 RESOURCES/Huiler.md'));
+  await page.keyboard.press('Control+e');
+  await expect(page.locator('.cm-content')).toBeFocused();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('Poncer');
+  await page.getByRole('button', { name: 'Tâche', exact: true }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' puis ');
+  await page.getByRole('button', { name: 'Gras' }).click();
+  await page.keyboard.type('huiler');
+  await page.getByRole('button', { name: 'Lire', exact: true }).click();
+  await expect(page.locator('.rendu strong')).toHaveText('huiler');
+  await expect(page.locator('.rendu').getByRole('checkbox')).toHaveCount(1);
+  await page.getByLabel('Liens et actions de la note').getByRole('button', { name: 'Supprimer' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Supprimer' }).click();
+  await page.locator('#avis').getByRole('button', { name: 'Annuler' }).click();
+  await expect(page.locator('.arbre').getByRole('button', { name: 'Huiler' })).toBeVisible();
+  await aller(page, note('20 RESOURCES/Bois.md'));
+  await expect(page.locator('.chemin')).toHaveText('20 RESOURCES / Bois');
+  await page.keyboard.press('Alt+n');
+  await expect(page.getByRole('combobox', { name: 'Dossier' })).toHaveValue('20 RESOURCES');
+  await page.getByLabel('Nom', { exact: true }).fill('Chêne');
+  await page.getByRole('button', { name: 'Créer', exact: true }).click();
+  await expect(page.locator('.cm-content')).toBeFocused();
+  await synchroniser(page);
+  const f = g.fichiers();
+  expect(f['20 RESOURCES/Huiler.md']).toContain('- [ ] Poncer puis **huiler**');
+  expect(Object.keys(f).some((c) => /^20 RESOURCES\/Ch.ne\.md$/.test(c))).toBe(true);
+});
+
+test('la recherche montre le passage, et la liste garde sa place au retour', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 700 }, hasTouch: true });
+  const g = new FauxGitHub({ ...COFFRE, ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`40 DIVERS/Fiche ${i + 1}.md`, `# Fiche ${i + 1}\n\nTexte.\n`])) });
+  await g.brancher(ctx);
+  const page = await ctx.newPage();
+  await relier(page, 'iPhone');
+  await aller(page, 'notes');
+  await page.getByRole('button', { name: 'Fiche 38', exact: true }).scrollIntoViewIfNeeded();
+  const avant = await page.evaluate(() => scrollY);
+  expect(avant).toBeGreaterThan(500);
+  await page.getByRole('button', { name: 'Fiche 38', exact: true }).click();
+  await expect(page.locator('.rendu')).toBeVisible();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await page.getByRole('button', { name: 'Actions de la note' }).click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Supprimer' })).toBeInViewport();
+  await page.getByRole('dialog').getByRole('button', { name: 'Fermer' }).click();
+  await page.goBack();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(avant);
+  await page.getByLabel('Chercher dans les notes').fill('termites');
+  await expect(page.locator('.extrait mark')).toHaveText('termites');
+  await ctx.close();
 });

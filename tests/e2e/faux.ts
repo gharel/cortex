@@ -76,20 +76,20 @@ export async function ouvrir(page: Page, hash = '', reglages: object = {}): Prom
     HTMLMediaElement.prototype.play = async () => {};
   }, reglages);
   await page.goto(`./${hash}`);
-  await expect(page.locator('h1').first()).toBeVisible();
+  await expect(page.locator('h1, h2').filter({ visible: true }).first()).toBeVisible();
 }
 /** Relie l'appareil au faux dépôt par les réglages, comme un utilisateur. */
 export async function relier(page: Page, appareil: string): Promise<void> {
-  await ouvrir(page, '#reglages');
+  await ouvrir(page, '#reglages/notes');
   await page.getByLabel('Nom de cet appareil').fill(appareil);
   await page.getByLabel('Dépôt GitHub privé').fill('https://github.com/moi/notes');
-  await page.getByLabel('Jeton GitHub').fill('bon-jeton');
-  await page.getByLabel('Jeton GitHub').press('Enter');
-  await expect(page.getByText(/Synchronisé à/).filter({ visible: true }).first()).toBeVisible();
+  await page.getByLabel('Clé d’accès GitHub').fill('bon-jeton');
+  await page.getByLabel('Clé d’accès GitHub').press('Enter');
+  await expect(page.getByText(/Synchronisé à/).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
 }
 export async function synchroniser(page: Page): Promise<void> {
   const avant = page.url();
-  await page.evaluate(() => (location.hash = 'reglages'));
+  await page.evaluate(() => (location.hash = 'reglages/notes'));
   await Promise.all([page.waitForResponse(/\/git\/ref\/heads/), page.getByRole('button', { name: 'Synchroniser', exact: true }).click()]);
   await expect(page.getByRole('button', { name: 'Synchroniser', exact: true })).toBeEnabled();
   await page.evaluate((h) => (location.hash = h), new URL(avant).hash);

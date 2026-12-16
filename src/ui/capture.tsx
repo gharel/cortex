@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { adresse, chemin, enregistrer, garderDessin, garderLien, garderPhoto, garderTexte, garderVoix, oublierVoix, voix, type Trait } from '../capture.ts';
-import { boite, dire, direErreur } from '../etat.ts';
+import { dire, direErreur } from '../etat.ts';
 import { aller, Icone, ouvrirNote, route, type NomIcone } from './commun.tsx';
 
 const MODES: [string, string, NomIcone][] = [['texte', 'Texte', 'type'], ['voix', 'Voix', 'mic'], ['dessin', 'Dessin', 'pencil'], ['photo', 'Photo', 'image'], ['lien', 'Lien', 'link']];
@@ -59,7 +59,7 @@ function Voix() {
         {v.etat === 'prete' ? <button type="button" class="ui-btn ui-btn--outline" onClick={oublierVoix}>Effacer et recommencer</button>
           : <button type="button" class="ui-btn ui-btn--outline" onClick={() => void enregistrer().catch(direErreur)}><Icone nom={v.etat === 'cours' ? 'square' : 'mic'} />{v.etat === 'cours' ? 'Arrêter' : 'Enregistrer'}</button>}
       </div>
-      <p class="att">Le son est gardé avec la note. La transcription s’ajoute dès qu’un appareil où elle est activée l’a reçu.</p>
+      <p class="att">Le son est gardé avec la note. Le texte s’ajoute ensuite, si la transcription est activée sur l’un de tes appareils.</p>
     </div>
   );
 }
@@ -125,6 +125,8 @@ function Lien() {
 
 export function Capture() {
   const mode = MODES.find(([m]) => m === route.value.mode)?.[0] ?? 'texte';
+  const zone = useRef<HTMLElement>(null);
+  useEffect(() => zone.current?.querySelector<HTMLElement>('.ui-textarea, input[type=url]')?.focus({ preventScroll: true }), [mode]);
   const [occupe, poserOccupe] = useState(false);
   const vide = { texte: !texte.value.trim(), voix: voix.value.etat !== 'prete', dessin: !traits.value.length, photo: !photo.value, lien: !lien.value.url.trim() }[mode];
   async function garder() {
@@ -148,7 +150,7 @@ export function Capture() {
         c = await garderLien(url, lien.value.titre.trim(), lien.value.texte);
         lien.value = { url: '', titre: '', texte: '' };
       }
-      dire(`Note enregistrée dans ${boite.value}.`, { action: { nom: 'Ouvrir', faire: () => ouvrirNote(c) } });
+      dire('Note enregistrée dans « À trier ».', { action: { nom: 'Ouvrir', faire: () => ouvrirNote(c) } });
     } catch (e) {
       direErreur(e);
     } finally {
@@ -156,7 +158,7 @@ export function Capture() {
     }
   }
   return (
-    <section class="ecran capture">
+    <section class="ecran capture" ref={zone}>
       <h1>Capturer</h1>
       <div class="ui-tabs ui-tabs--block" id="capture-onglets" role="group" aria-label="Type de capture">
         {MODES.map(([m, t, i]) => <button type="button" key={m} class="ui-tabs__trigger" aria-pressed={m === mode} onClick={() => aller(`capture/${m}`)}><Icone nom={i} />{t}</button>)}
@@ -166,7 +168,7 @@ export function Capture() {
       {mode === 'dessin' && <Dessin />}
       {mode === 'photo' && <Photo />}
       {mode === 'lien' && <Lien />}
-      <div class="rang entre"><span class="att">Rangée dans {boite.value}</span><button type="button" class="ui-btn" disabled={vide || occupe} onClick={() => void garder()}>Enregistrer la note</button></div>
+      <div class="rang entre"><span class="att">Ira dans « À trier »</span><button type="button" class="ui-btn" disabled={vide || occupe} onClick={() => void garder()}>Enregistrer la note</button></div>
     </section>
   );
 }

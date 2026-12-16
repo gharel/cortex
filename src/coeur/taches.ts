@@ -58,30 +58,81 @@ export function texteRegle(r: string): string {
   return g.depuisFait ? `${t}, une fois faite` : t;
 }
 
+const REPETE = /🔁\s*[a-z0-9 ]+/iu;
+const retirer = (l: string, n: string): string => {
+  let r = l.replace(new RegExp(` ?\\[${n}:: *[^\\]]*\\]`), '');
+  if (n === 'due') r = r.replace(/ ?📅\s*\d{4}-\d\d-\d\d/u, '');
+  if (n === 'repeat') r = r.replace(REPETE, '').trimEnd();
+  return r;
+};
 function poser(l: string, n: string, v: string): string {
   if (l.includes(`[${n}::`)) return l.replace(new RegExp(`\\[${n}:: *[^\\]]*\\]`), `[${n}:: ${v}]`);
   if (n === 'due' && /📅\s*\d{4}-\d\d-\d\d/u.test(l)) return l.replace(/(📅\s*)\d{4}-\d\d-\d\d/u, `$1${v}`);
+  if (n === 'repeat' && REPETE.test(l)) return l.replace(REPETE, `🔁 ${v} `).trimEnd();
   return `${l} [${n}:: ${v}]`;
 }
 const sansFin = (l: string) => l.replace(/ ?\[completion::[^\]]*\]/, '');
 
 export class TacheChangee extends Error {
   constructor() {
-    super('Cette tâche a changé entre-temps : ouvre la note pour la cocher.');
+    super('Cette tâche a changé entre-temps : ouvre sa note pour la retrouver.');
   }
+}
+
+// La ligne a pu bouger depuis l'affichage : on la retrouve par son texte exact, jamais par sa seule position.
+function trouver(l: string[], t: Tache): number {
+  if (l[t.ligne] === t.brut) return t.ligne;
+  const memes = l.flatMap((x, k) => (x === t.brut ? [k] : []));
+  if (memes.length !== 1) throw new TacheChangee();
+  return memes[0]!;
+}
+
+export interface Saisie {
+  titre: string;
+  echeance: string;
+  heure: string;
+  repeter: string;
+}
+export const saisieDe = (t: Tache): Saisie => ({ titre: t.titre, echeance: t.echeance ?? t.rappel?.slice(0, 10) ?? '', heure: t.rappel?.slice(11) ?? '', repeter: t.repeter ?? '' });
+
+/** Change la ligne d'une tâche sans toucher aux champs que Cortex ne connaît pas. Saisie null : la ligne est retirée. */
+export function modifierTache(texte: string, t: Tache, s: Saisie | null, aujourdhui: string): string {
+  const nl = finDeLigne(texte);
+  const l = texte.split(nl);
+  const i = trouver(l, t);
+  if (!s) {
+    l.splice(i, 1);
+    return l.join(nl);
+  }
+  const avant = saisieDe(t);
+  let r = l[i]!;
+  const titre = s.titre.replace(/\s+/g, ' ').trim();
+  if (titre && titre !== t.titre) {
+    const tete = /^\s*(?:[-*+]|\d+[.)]) \[[ xX]\] /.exec(r)![0];
+    const corps = r.slice(tete.length);
+    // Titre d'un seul tenant : remplacé sur place. Sinon les champs sont regroupés après lui.
+    r = t.titre && corps.includes(t.titre)
+      ? tete + corps.replace(t.titre, () => titre)
+      : [tete + titre, ...(corps.match(/\[[\p{L}_-]+:: *[^\]]*\]|[📅✅🛫⏳➕]\uFE0F?\s*\d{4}-\d\d-\d\d|🔁\s*[a-z0-9 ]+/giu) ?? []).map((x) => x.trim())].join(' ');
+  }
+  const jour = s.echeance || (s.heure || s.repeter ? aujourdhui : '');
+  if (s.repeter !== avant.repeter) r = s.repeter ? poser(r, 'repeat', s.repeter) : retirer(r, 'repeat');
+  if (jour !== avant.echeance || s.heure !== avant.heure) {
+    // Un rappel seul reste un rappel seul ; un rappel posé la veille reste la veille.
+    const seul = !t.echeance && Boolean(t.rappel) && Boolean(s.heure);
+    const ecart = t.rappel && t.echeance ? (utc(t.rappel.slice(0, 10)).getTime() - utc(t.echeance).getTime()) / 864e5 : 0;
+    r = !jour ? retirer(r, 'due') : seul ? r : poser(r, 'due', jour);
+    r = jour && s.heure ? poser(r, 'rappel', `${plusJours(jour, ecart)}T${s.heure}`) : retirer(r, 'rappel');
+  }
+  l[i] = r;
+  return l.join(nl);
 }
 
 /** Coche ou décoche. Une tâche récurrente cochée laisse au-dessus d'elle sa prochaine occurrence, comme le plugin Tasks. */
 export function cocher(texte: string, t: Tache, faite: boolean, aujourdhui: string): string {
   const nl = finDeLigne(texte);
   const l = texte.split(nl);
-  // La ligne a pu bouger depuis l'affichage : on la retrouve par son texte exact, jamais par sa seule position.
-  let i = l[t.ligne] === t.brut ? t.ligne : -1;
-  if (i < 0) {
-    const memes = l.flatMap((x, k) => (x === t.brut ? [k] : []));
-    if (memes.length !== 1) throw new TacheChangee();
-    i = memes[0]!;
-  }
+  const i = trouver(l, t);
   const brut = l[i]!;
   if (!faite) {
     l[i] = sansFin(brut.replace(/\[[xX]\]/, '[ ]'));

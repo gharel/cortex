@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
-const noms = ['calendar-check', 'file-text', 'plus', 'sparkles', 'waypoints', 'settings', 'cloud-check', 'cloud-off', 'cloud-alert', 'refresh-cw', 'folder', 'arrow-left', 'mic', 'pencil', 'image', 'link', 'type', 'sun', 'moon', 'contrast', 'square', 'trash-2', 'ellipsis', 'x'];
+const noms = ['calendar-check', 'file-text', 'plus', 'sparkles', 'waypoints', 'settings', 'cloud-check', 'cloud-off', 'cloud-alert', 'refresh-cw', 'folder', 'arrow-left', 'mic', 'pencil', 'image', 'link', 'type', 'sun', 'moon', 'contrast', 'square', 'trash-2', 'ellipsis', 'x', 'heading', 'bold', 'list', 'list-todo', 'undo-2', 'chevron-right', 'minus', 'maximize', 'key-round', 'bell', 'keyboard', 'info'];
 const s = {};
 for (const n of noms) {
   let m = await import(pathToFileURL(join(process.argv[2], 'dist/esm/icons', `${n}.mjs`)));

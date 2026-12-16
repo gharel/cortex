@@ -9,9 +9,9 @@ export class ErreurGitHub extends Error {
   }
 }
 const MESSAGES: Record<number, string> = {
-  401: 'GitHub refuse le jeton : il est faux ou expiré.',
-  403: 'GitHub refuse l’accès : le jeton doit avoir le droit « Contents : Read and write ».',
-  404: 'Dépôt ou branche introuvable avec ce jeton.',
+  401: 'GitHub refuse la clé : elle est fausse ou expirée.',
+  403: 'GitHub refuse l’accès : la clé doit avoir le droit « Contents : Read and write ».',
+  404: 'Dépôt ou branche introuvable avec cette clé.',
   409: 'Le dépôt est vide : ajoute-lui un premier fichier (README) sur GitHub.',
   429: 'GitHub limite les requêtes : nouvel essai plus tard.',
 };
@@ -41,7 +41,7 @@ export function depotGitHub(nom: string, jeton: string, branche: string, f: type
     },
     async arbre(commit) {
       const a = await json<{ truncated: boolean; tree: { path: string; type: string; mode: string; sha: string }[] }>(`/git/trees/${commit}?recursive=1`);
-      if (a.truncated) throw new ErreurGitHub(0, 'Coffre trop grand pour être lu d’un coup par GitHub.');
+      if (a.truncated) throw new ErreurGitHub(0, 'Dépôt trop grand pour être lu d’un coup par GitHub.');
       return new Map(a.tree.filter((x) => x.type === 'blob' && x.mode !== '120000').map((x) => [x.path, x.sha]));
     },
     async blob(sha) {

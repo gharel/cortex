@@ -1,9 +1,9 @@
 // Demandes à l'IA, propositions à valider, tâches planifiées. Rien n'est écrit dans les notes sans accord.
-import { computed, signal } from '@preact/signals';
+import { computed, effect, signal } from '@preact/signals';
 import { dossierDe, nomDe } from './coeur/chemins.ts';
 import {
   ACTIONS, demandeProposition, demander, demandeQuestion, ErreurIA, lireProposition, MOTEURS, texteAccepte,
-  type Acces, type Action, type Extrait, type IdMoteur, type Moteur, type Proposition,
+  type Acces, type Action, type Extrait, type IdMoteur, type Moteur, type Precedent, type Proposition,
 } from './coeur/ia.ts';
 import { jourLocal, plusJours } from './coeur/taches.ts';
 import { aTrier, boite, chercher, creerNote, deplacer, dire, dossiers, ecrireJson, ecrireNote, fichiers, lireJson, notes, supprimer, viser } from './etat.ts';
@@ -24,6 +24,19 @@ export async function acces(id: IdMoteur): Promise<Acces> {
 /** Un moteur local n'est pas joignable depuis un téléphone : la demande attend le PC. */
 export const passeParPC = (id: IdMoteur): boolean => pf.genre === 'web' && moteurDe(id).local && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
+/** IA dont la clé est enregistrée sur cet appareil ; null tant qu'on ne l'a pas lue. */
+export const cles = signal<Set<IdMoteur> | null>(null);
+export async function lireCles(): Promise<void> {
+  const l = await Promise.all(MOTEURS.map(async (m) => ((await pf.secret(m.id)) ? m.id : null)));
+  cles.value = new Set(l.filter((x) => x !== null));
+}
+/** Ce qui manque pour interroger cette IA, ou null si elle est prête. */
+export const manque = (id: IdMoteur): 'cle' | 'modele' | null => {
+  if (passeParPC(id) || !cles.value) return null;
+  const m = moteurDe(id);
+  return !m.local && !cles.value.has(id) ? 'cle' : m.modele ? null : 'modele';
+};
+
 const DOSSIER = '.cortex';
 const regles = () => notes.value.get('AGENTS.md')?.texte.slice(0, 20_000) ?? '';
 const LIMITE = 60_000;
@@ -40,33 +53,55 @@ export interface Echange {
   sources: string[];
   etat: 'cours' | 'fini' | 'echec' | 'attente';
 }
-export const fil = signal<Echange[]>([]);
+const FIL = 'cortex:conversation';
+const lireFil = (): Echange[] => {
+  try {
+    const l = JSON.parse(localStorage.getItem(FIL) ?? '[]') as Echange[];
+    return Array.isArray(l) ? l.map((e) => (e.etat === 'cours' ? { ...e, etat: 'echec', reponse: 'La réponse a été interrompue.' } : e)) : [];
+  } catch {
+    return [];
+  }
+};
+export const fil = signal<Echange[]>(lireFil());
+effect(() => {
+  const v = JSON.stringify(fil.value.slice(-20));
+  try {
+    localStorage.setItem(FIL, v);
+  } catch {
+    // La conversation dure le temps de la session.
+  }
+});
 
-async function repondre(question: string, id: IdMoteur, surTexte?: (t: string) => void): Promise<{ reponse: string; sources: string[] }> {
+async function repondre(question: string, id: IdMoteur, avant: Precedent[], citeesAvant: string[], surTexte?: (t: string) => void): Promise<{ reponse: string; sources: string[] }> {
   const mots = question.replace(/[^\p{L}\p{N}\s'’-]/gu, ' ');
   let reste = LIMITE;
   const extraits: Extrait[] = [];
-  for (const n of chercher(mots, false).slice(0, 12)) {
+  // Les notes de la réponse précédente restent sous la main : « et le prix ? » n'a pas assez de mots pour les retrouver.
+  const utiles = new Set([...citeesAvant.slice(0, 4).flatMap((c) => notes.value.get(c) ?? []), ...chercher(mots, false).slice(0, 12)]);
+  for (const n of utiles) {
     const texte = n.texte.slice(0, Math.min(8000, reste));
     if (!texte) break;
     reste -= texte.length;
     extraits.push({ chemin: n.chemin, texte });
   }
-  const reponse = await demander(await acces(id), { ...demandeQuestion(question, extraits, regles(), jourLocal()), ...(surTexte && { surTexte }) });
+  const reponse = await demander(await acces(id), { ...demandeQuestion(question, extraits, regles(), jourLocal(), avant), ...(surTexte && { surTexte }) });
   const citees = [...reponse.matchAll(/\[\[([^\]|#]+)/g)].map((m) => viser(m[1]!.trim()));
   // Seules les notes réellement transmises au modèle comptent comme sources.
   return { reponse, sources: [...new Set(citees)].filter((c): c is string => Boolean(c) && extraits.some((e) => e.chemin === c)) };
 }
 export async function interroger(question: string): Promise<void> {
+  const finis = fil.value.filter((e) => e.etat === 'fini').slice(-3);
+  const avant = finis.map(({ question: q, reponse }) => ({ question: q, reponse: reponse.slice(0, 4000) }));
+  const citees = finis.at(-1)?.sources ?? [];
   const i = fil.value.length;
   const poser = (e: Partial<Echange>) => (fil.value = fil.value.map((x, k) => (k === i ? { ...x, ...e } : x)));
   fil.value = [...fil.value, { question, reponse: '', sources: [], etat: 'cours' }];
   const id = reglages.value.moteur;
   try {
     if (passeParPC(id)) {
-      await deposer({ genre: 'question', texte: question, moteur: id });
+      await deposer({ genre: 'question', texte: question, moteur: id, avant, citees });
       poser({ etat: 'attente' });
-    } else poser({ ...(await repondre(question, id, (reponse) => poser({ reponse }))), etat: 'fini' });
+    } else poser({ ...(await repondre(question, id, avant, citees, (reponse) => poser({ reponse }))), etat: 'fini' });
   } catch (e) {
     poser({ etat: 'echec', reponse: e instanceof Error ? e.message : String(e) });
   }
@@ -103,12 +138,14 @@ async function proposer(action: Action, chemins: string[], consigne: string, id:
 export async function lancer(action: Action, chemins: string[], consigne = ''): Promise<void> {
   if (travail.value) return dire('Une demande est déjà en cours.');
   const id = reglages.value.moteur;
+  const m = manque(id);
+  if (m) return dire(m === 'cle' ? `${moteurDe(id).nom} a besoin d’une clé.` : `Choisis un modèle pour ${moteurDe(id).nom}.`, { action: { nom: 'Régler', faire: () => void (location.hash = 'reglages/ia') } });
   travail.value = ACTIONS[action].titre;
   try {
     if (passeParPC(id)) {
       await deposer({ genre: 'action', action, chemins, texte: consigne, moteur: id });
       dire('Demande envoyée : le PC la traitera à sa prochaine synchro.');
-    } else dire((await proposer(action, chemins, consigne, id)) ? 'Proposition prête à valider dans Assistant.' : 'L’assistant n’a rien à proposer.');
+    } else dire((await proposer(action, chemins, consigne, id)) ? 'Proposition prête à valider.' : 'L’assistant n’a rien à proposer.', { action: { nom: 'Voir', faire: () => void (location.hash = 'assistant') } });
   } catch (e) {
     dire(e instanceof Error ? e.message : String(e), { erreur: true });
   } finally {
@@ -147,6 +184,8 @@ interface Attente {
   moteur: IdMoteur;
   action?: Action;
   chemins?: string[];
+  avant?: Precedent[];
+  citees?: string[];
   reponse?: string;
   sources?: string[];
   erreur?: string;
@@ -173,7 +212,7 @@ export async function traiterDemandes(): Promise<void> {
         await supprimer(c);
       } else if (pf.genre === 'windows' && !finie && MOTEURS.some((m) => m.id === d.moteur)) {
         try {
-          if (d.genre === 'question') await ecrireJson(c, { ...d, ...(await repondre(d.texte, d.moteur)) });
+          if (d.genre === 'question') await ecrireJson(c, { ...d, ...(await repondre(d.texte, d.moteur, d.avant ?? [], d.citees ?? [])) });
           else {
             await proposer(d.action ?? 'consigne', d.chemins ?? [], d.texte, d.moteur);
             await supprimer(c);

@@ -5,7 +5,7 @@ import { cheminConflit, cheminLibre, dossierDe, estNote, ignore, joindre, nomDe 
 import { fusionner } from './coeur/fusion.ts';
 import { analyser, finDeLigne, resoudre, type Note, type Tache } from './coeur/md.ts';
 import { empreinte, versOctets, versTexte } from './coeur/octets.ts';
-import { cocher, jourLocal } from './coeur/taches.ts';
+import { cocher, jourLocal, modifierTache, type Saisie } from './coeur/taches.ts';
 import { pf } from './plateforme/index.ts';
 import { reglages } from './reglages.ts';
 
@@ -13,7 +13,8 @@ export interface NoteLue extends Note {
   texte: string;
   sha: string;
 }
-export const ouvert = signal<string | null>(null);
+/** null : aucun dossier choisi ; undefined : on ne sait pas encore. */
+export const ouvert = signal<string | null | undefined>(undefined);
 export const pret = signal(false);
 export const notes = signal<Map<string, NoteLue>>(new Map());
 /** Tous les fichiers, avec leur marque de version ; les notes illisibles en UTF-8 sont rangées ici aussi. */
@@ -40,6 +41,36 @@ export function chercher(q: string, tous = true): NoteLue[] {
   return index.search(q, { combineWith: tous ? 'AND' : 'OR' }).flatMap((r) => notes.value.get(r.id as string) ?? []);
 }
 
+export interface Trouvee {
+  n: NoteLue;
+  /** Morceaux du titre et du passage trouvé ; `oui` pour les mots à surligner. */
+  titre: Morceau[];
+  extrait: Morceau[];
+}
+export type Morceau = { t: string; oui: boolean };
+const surligner = (t: string, mots: Set<string>): Morceau[] => t.split(/([\p{L}\p{N}]+)/u).filter(Boolean).map((x) => ({ t: x, oui: mots.has(plat(x)) }));
+/** Texte lisible d'une note : ni balises de lien, ni champs de tâche, ni signes de mise en forme. */
+export const lisible = (corps: string): string =>
+  corps.replace(/^# .*$/m, '').replace(/!?\[\[(?:[^\]|\n]*\|)?([^\]\n]*)\]\]/g, '$1').replace(/\[[a-z]+:: *[^\]]*\]/g, '').replace(/^\s*(?:#{1,6}|>|[-*+](?: \[[ xX]\])?)\s+/gm, '').replace(/[*_`|]+|-{3,}/g, ' ').replace(/\s+/g, ' ').trim();
+/** Résultats avec le passage où se trouvent les mots cherchés. */
+export function trouver(q: string, max: number): { total: number; liste: Trouvee[] } {
+  const r = index.search(q, { combineWith: 'AND' });
+  return {
+    total: r.length,
+    liste: r.slice(0, max).flatMap((x) => {
+      const n = notes.value.get(x.id as string);
+      if (!n) return [];
+      const mots = new Set(x.terms);
+      const t = lisible(n.corps);
+      let i = -1;
+      for (const m of t.matchAll(/[\p{L}\p{N}]+/gu)) if (mots.has(plat(m[0]))) { i = m.index; break; }
+      const debut = i < 45 ? 0 : t.lastIndexOf(' ', i - 35) + 1;
+      const passage = i < 0 ? '' : `${debut ? '… ' : ''}${t.slice(debut, debut + 130)}${t.length > debut + 130 ? '…' : ''}`;
+      return [{ n, titre: surligner(nomDe(n.chemin), mots), extrait: surligner(passage, mots) }];
+    }),
+  };
+}
+
 // ---------- Dérivés ----------
 export const chemins = computed(() => [...notes.value.keys()]);
 export const viser = (cible: string): string | undefined => resoudre(cible, chemins.value);
@@ -61,14 +92,15 @@ export const dossiers = computed(() => {
   for (const c of fichiers.value.keys()) if (!c.startsWith('.')) for (let d = dossierDe(c); d; d = dossierDe(d)) r.add(d);
   return [...r].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
 });
-export const DOSSIERS_NEUFS = ['Inbox', 'Projets', 'Domaines', 'Ressources', 'Archives'];
-export const boite = computed(() => reglages.value.boite || dossiers.value.find((d) => /(^|[\s/])inbox$/i.test(d)) || 'Inbox');
+export const DOSSIERS_NEUFS = ['À trier', 'Projets', 'Domaines', 'Ressources', 'Archives'];
+export const boite = computed(() => reglages.value.boite || dossiers.value.find((d) => /(^|[\s/])(inbox|[àa] trier)$/i.test(d.normalize('NFC'))) || 'À trier');
 /** Note où vont les tâches ajoutées depuis l'écran Aujourd'hui. */
 export const NOTE_TACHES = 'Taches';
 // La note d'accueil du dossier (« Inbox.md » dans « 10 INBOX ») et celle des tâches ne sont pas à trier.
 export const aTrier = computed(() => {
   const exclues = [nomDe(boite.value).toLowerCase(), nomDe(boite.value).toLowerCase().replace(/^\d+\s+/, ''), NOTE_TACHES.toLowerCase()];
-  return [...notes.value.values()].filter((n) => dossierDe(n.chemin) === boite.value && !exclues.includes(nomDe(n.chemin).toLowerCase()));
+  return [...notes.value.values()].filter((n) => dossierDe(n.chemin) === boite.value && !exclues.includes(nomDe(n.chemin).toLowerCase()))
+    .sort((a, b) => a.titre.localeCompare(b.titre, 'fr', { numeric: true }));
 });
 const modifs = signal<string[]>([]);
 export const recentes = computed(() => modifs.value.flatMap((c) => notes.value.get(c) ?? []).slice(0, 6));
@@ -177,6 +209,12 @@ export const supprimer = (chemin: string): Promise<void> =>
     bientot();
   });
 
+/** Supprime une note, avec retour possible tant que le message est affiché. */
+export async function supprimerNote(n: NoteLue): Promise<void> {
+  await supprimer(n.chemin);
+  dire('Note supprimée.', { action: { nom: 'Annuler', faire: () => void creerNote(dossierDe(n.chemin), nomDe(n.chemin), n.texte).catch(direErreur) } });
+}
+
 /** Déplace ou renomme une note, puis met à jour les liens qui ne la trouveraient plus. */
 export async function deplacer(de: string, vers: string): Promise<string> {
   const n = notes.value.get(de);
@@ -219,6 +257,16 @@ export async function cocherTache(chemin: string, t: Tache, faite: boolean): Pro
     direErreur(e);
     notes.value = new Map(notes.value); // la case revient à l'état réel
   }
+}
+
+/** Change ou retire une tâche, avec retour possible. */
+export async function changerTache(chemin: string, t: Tache, s: Saisie | null): Promise<void> {
+  const n = notes.value.get(chemin);
+  if (!n) return;
+  const texte = modifierTache(n.texte, t, s, jourLocal());
+  if (texte === n.texte) return;
+  const ecrit = await ecrireNote(chemin, texte, n.texte);
+  dire(s ? 'Tâche modifiée.' : 'Tâche supprimée.', { action: { nom: 'Annuler', faire: () => void ecrireNote(chemin, n.texte, ecrit).catch(direErreur) } });
 }
 
 export async function ajouterTache(ligne: string): Promise<void> {

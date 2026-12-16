@@ -6,6 +6,8 @@ export interface Plateforme {
   /** Dossier ouvert (Windows), ou nom affiché de la copie locale (web) ; null si rien n'est ouvert. */
   ouvert(): Promise<string | null>;
   choisirDossier?(): Promise<string | null>;
+  /** Crée « Cortex » dans les Documents, ou l'ouvre s'il existe. */
+  creerDossier?(): Promise<string | null>;
   lister(): Promise<{ chemin: string; marque: string }[]>;
   lire(chemin: string): Promise<Uint8Array | null>;
   /** `attendu` : empreinte git vue avant d'écrire, '' si le fichier ne doit pas exister. false s'il a changé. */

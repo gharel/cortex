@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { nomDe } from '../coeur/chemins.ts';
 import { chemins, liens } from '../etat.ts';
-import { ouvrirNote } from './commun.tsx';
+import { Icone, ouvrirNote } from './commun.tsx';
 
 interface Point {
   x: number;
@@ -92,13 +92,42 @@ export function Graphe() {
     doigts.current.delete(e.pointerId);
     if (!doigts.current.size) setTimeout(() => (glisse.current = false));
   };
-  // Au-delà de quarante notes, seules les plus reliées portent leur nom tant qu'on n'a pas zoomé.
-  const seuil = g.noms.length <= 40 || v.l < g.vue.l / 2 ? 0 : [...g.degre.values()].sort((a, b) => b - a)[25] ?? 0;
+  const [cadre, poserCadre] = useState({ l: etroit ? 343 : 1000, h: 480 });
+  useLayoutEffect(() => {
+    const s = svg.current;
+    if (!s) return;
+    const o = new ResizeObserver(() => poserCadre({ l: s.clientWidth || 1, h: s.clientHeight || 1 }));
+    o.observe(s);
+    return () => o.disconnect();
+  }, [g.noms.length > 0]);
+  // Distance au point le plus proche : la zone à toucher ne déborde pas sur sa voisine.
+  const ecarts = useMemo(() => g.p.map((a, i) => Math.sqrt(g.p.reduce((m, b, k) => (k === i ? m : Math.min(m, (a.x - b.x) ** 2 + (a.y - b.y) ** 2)), Infinity))), [g]);
+  // Points et noms gardent la même taille à l'écran, quel que soit le zoom. Les notes les plus reliées sont nommées
+  // d'abord ; un nom qui couvrirait un autre nom ou un point attend qu'on agrandisse, sauf pour les six principales.
+  const u = Math.max(v.l / cadre.l, v.h / cadre.h);
+  const rayon = (c: string) => (4 + Math.min(8, 1.3 * (g.degre.get(c) ?? 0))) * u;
+  const court = (c: string) => { const n = nomDe(c); return n.length > 26 ? `${n.slice(0, 25)}…` : n; };
+  const nommees = useMemo(() => {
+    const pris: [number, number, number, number][] = [];
+    const r = new Set<string>();
+    const points = g.noms.map((c, i) => ({ i, x: g.p[i]!.x, y: g.p[i]!.y, r: rayon(c) }));
+    for (const i of g.noms.map((_, k) => k).sort((a, b) => (g.degre.get(g.noms[b]!) ?? 0) - (g.degre.get(g.noms[a]!) ?? 0))) {
+      const c = g.noms[i]!;
+      const l = (court(c).length * 7.2 + 8) * u / 2;
+      const [x, y] = [g.p[i]!.x, g.p[i]!.y + rayon(c)];
+      const b: [number, number, number, number] = [x - l, y, x + l, y + 19 * u];
+      if (pris.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) continue;
+      if (r.size >= 6 && points.some((q) => q.i !== i && q.x + q.r > b[0] && q.x - q.r < b[2] && q.y + q.r > b[1] && q.y - q.r < b[3])) continue;
+      pris.push(b);
+      r.add(c);
+    }
+    return r;
+  }, [g, u]);
   return (
     <section class="ecran">
       <div class="rang entre"><h1>Graphe</h1><label class="rang serre att"><input type="checkbox" checked={isolees} onChange={(e) => (poserIsolees(e.currentTarget.checked), poserVue(null))} />Notes sans lien</label></div>
       {g.noms.length ? (
-        <>
+        <div class="cadre-graphe">
           <svg id="graphe" ref={svg} role="group" aria-label="Liens entre les notes" viewBox={`${v.x} ${v.y} ${v.l} ${v.h}`}
             onPointerDown={(e) => void doigts.current.set(e.pointerId, { x: e.clientX, y: e.clientY })} onPointerMove={bouger} onPointerUp={lacher} onPointerCancel={lacher} onPointerLeave={lacher}
             onWheel={(e) => {
@@ -107,23 +136,28 @@ export function Graphe() {
               const b = e.currentTarget.getBoundingClientRect();
               zoomer(e.deltaY > 0 ? 1.15 : 0.87, (e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height);
             }}>
-            {g.aretes.map(([a, b], i) => <line key={i} x1={g.p[a]!.x} y1={g.p[a]!.y} x2={g.p[b]!.x} y2={g.p[b]!.y} />)}
+            {g.aretes.map(([a, b], i) => <line key={i} x1={g.p[a]!.x} y1={g.p[a]!.y} x2={g.p[b]!.x} y2={g.p[b]!.y} stroke-width={1.2 * u} />)}
             {g.noms.map((c, i) => {
-              const d = g.degre.get(c) ?? 0;
-              const r = 7 + Math.min(14, 2 * d);
+              const r = rayon(c);
               const ouvrir = () => !glisse.current && ouvrirNote(c);
               const nom = nomDe(c);
               return (
                 <g key={c} tabIndex={0} role="link" aria-label={nom} onClick={ouvrir} onKeyDown={(e) => void (e.key === 'Enter' && ouvrirNote(c))}>
-                  <circle cx={g.p[i]!.x} cy={g.p[i]!.y} r={r} />
-                  {d >= seuil && <text x={g.p[i]!.x} y={g.p[i]!.y + r + 18}>{nom.length > 28 ? `${nom.slice(0, 27)}…` : nom}</text>}
+                  <title>{nom}</title>
+                  <circle class="zone" cx={g.p[i]!.x} cy={g.p[i]!.y} r={Math.max(r, Math.min(16 * u, ecarts[i]! / 2))} />
+                  <circle class="point" cx={g.p[i]!.x} cy={g.p[i]!.y} r={r} stroke-width={2 * u} />
                 </g>
               );
             })}
+            {g.noms.map((c, i) => nommees.has(c) && <text key={c} aria-hidden="true" x={g.p[i]!.x} y={g.p[i]!.y + rayon(c) + 14 * u} font-size={13 * u} stroke-width={4 * u}>{court(c)}</text>)}
           </svg>
-          <div class="rang"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onClick={() => zoomer(0.75)}>Agrandir</button><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onClick={() => zoomer(1.33)}>Réduire</button><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onClick={() => poserVue(null)}>Tout voir</button></div>
-        </>
-      ) : <p class="att">Aucun lien entre les notes. Écris [[Nom d’une note]] dans une autre pour les relier.</p>}
+          <div class="zoom">
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--icon" aria-label="Agrandir" onClick={() => zoomer(0.7)}><Icone nom="plus" /></button>
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--icon" aria-label="Réduire" onClick={() => zoomer(1.4)}><Icone nom="minus" /></button>
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--icon" aria-label="Tout voir" onClick={() => poserVue(null)}><Icone nom="maximize" /></button>
+          </div>
+        </div>
+      ) : <p class="att">Aucun lien entre tes notes. Dans une note, appuie sur Modifier puis sur le bouton Lien pour en citer une autre.</p>}
     </section>
   );
 }

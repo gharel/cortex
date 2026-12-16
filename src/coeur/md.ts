@@ -61,7 +61,7 @@ function sansCode(lignes: string[]): string[] {
 const champ = (t: string, n: string) => t.match(new RegExp(`\\[${n}:: *([^\\]]+?) *\\]`))?.[1];
 export const sansChamps = (t: string): string =>
   t
-    .replace(/\[(due|rappel|repeat|completion|scheduled|start|created):: *[^\]]*\]/g, '')
+    .replace(/\[[\p{L}_-]+:: *[^\]]*\]/gu, '')
     .replace(/[📅✅🛫⏳➕]\uFE0F?\s*\d{4}-\d\d-\d\d/gu, '')
     .replace(/🔁\s*[a-z0-9 ]+/iu, '')
     .replace(/\s+/g, ' ')

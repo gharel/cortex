@@ -1,9 +1,9 @@
-import { autocompletion, type CompletionContext } from '@codemirror/autocomplete';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { autocompletion, startCompletion, type CompletionContext } from '@codemirror/autocomplete';
+import { defaultKeymap, history, historyKeymap, indentWithTab, undo } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { search, searchKeymap } from '@codemirror/search';
-import { EditorState, Text } from '@codemirror/state';
+import { EditorSelection, EditorState, Text } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { useEffect, useRef } from 'preact/hooks';
@@ -11,6 +11,7 @@ import { nomDe } from '../coeur/chemins.ts';
 import { fusionner } from '../coeur/fusion.ts';
 import { avantSynchro, chemins, creerNote, direErreur, ecrireNote, notes } from '../etat.ts';
 import { dossierDe } from '../coeur/chemins.ts';
+import { Icone, type NomIcone } from './commun.tsx';
 
 const style = HighlightStyle.define([
   { tag: tags.heading, fontWeight: '600' },
@@ -24,8 +25,38 @@ function completer(c: CompletionContext) {
   return { from: m.from + 2, validFor: /^[^\]\n]*$/, options: chemins.value.map((x) => ({ label: nomDe(x), detail: dossierDe(x), apply: c.state.sliceDoc(c.pos, c.pos + 2) === ']]' ? nomDe(x) : `${nomDe(x)}]]` })) };
 }
 
+// ---------- Barre d'outils ----------
+const PUCE = /^(\s*)(?:[-*+] (?:\[[ xX]\] )?|#{1,6} )?/;
+/** Met la même marque devant chaque ligne choisie, ou la retire si elle y est déjà. */
+const marquer = (marque: string) => (v: EditorView) => {
+  const { doc, selection } = v.state;
+  const { from, to } = selection.main;
+  const l = [];
+  for (let i = doc.lineAt(from).number; i <= doc.lineAt(to).number; i++) l.push(doc.line(i));
+  const avant = (t: string) => PUCE.exec(t)!;
+  const deja = l.every((x) => avant(x.text)[0].trimStart() === marque);
+  v.dispatch({ changes: l.map((x) => { const m = avant(x.text); return { from: x.from + m[1]!.length, to: x.from + m[0].length, insert: deja ? '' : marque }; }), scrollIntoView: true });
+};
+const gras = (v: EditorView) =>
+  v.dispatch(v.state.changeByRange((r) => {
+    const { doc } = v.state;
+    if (doc.sliceString(r.from - 2, r.from) === '**' && doc.sliceString(r.to, r.to + 2) === '**')
+      return { changes: [{ from: r.from - 2, to: r.from }, { from: r.to, to: r.to + 2 }], range: EditorSelection.range(r.from - 2, r.to - 2) };
+    return { changes: [{ from: r.from, insert: '**' }, { from: r.to, insert: '**' }], range: EditorSelection.range(r.from + 2, r.to + 2) };
+  }), { scrollIntoView: true });
+const lier = (v: EditorView) => {
+  const { from, to } = v.state.selection.main;
+  const t = v.state.sliceDoc(from, to);
+  v.dispatch({ changes: { from, to, insert: t ? `[[${t}]]` : '[[' }, selection: { anchor: from + 2 + t.length + (t ? 2 : 0) }, scrollIntoView: true });
+  if (!t) startCompletion(v);
+};
+const OUTILS: [NomIcone, string, (v: EditorView) => unknown][] = [
+  ['heading', 'Titre', marquer('## ')], ['bold', 'Gras', gras], ['list', 'Liste', marquer('- ')], ['list-todo', 'Tâche', marquer('- [ ] ')], ['link', 'Lien vers une note', lier], ['undo-2', 'Annuler la frappe', undo],
+];
+
 export default function Editeur({ chemin }: { chemin: string }) {
   const hote = useRef<HTMLDivElement>(null);
+  const ecran = useRef<EditorView | null>(null);
   const texteNote = notes.value.get(chemin)?.texte;
   const recevoir = useRef<(t: string | undefined) => void>(() => {});
 
@@ -85,8 +116,8 @@ export default function Editeur({ chemin }: { chemin: string }) {
           EditorState.lineSeparator.of(crlf ? '\r\n' : '\n'),
           history(), search({ top: true }), markdown({ base: markdownLanguage }), syntaxHighlighting(style), EditorView.lineWrapping,
           autocompletion({ override: [completer] }),
-          keymap.of([{ key: 'Mod-s', run: () => (void enregistrer(), true) }, ...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
-          EditorView.contentAttributes.of({ 'aria-label': 'Source Markdown', spellcheck: 'true', autocapitalize: 'sentences' }),
+          keymap.of([{ key: 'Mod-s', run: () => (void enregistrer(), true) }, { key: 'Mod-b', run: (v) => (gras(v), true) }, ...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+          EditorView.contentAttributes.of({ 'aria-label': 'Texte de la note', spellcheck: 'true', autocapitalize: 'sentences' }),
           EditorView.updateListener.of((u) => {
             if (!u.docChanged) return;
             clearTimeout(attente);
@@ -96,6 +127,9 @@ export default function Editeur({ chemin }: { chemin: string }) {
       }),
     });
     avantSynchro.add(enregistrer);
+    ecran.current = vue;
+    vue.dispatch({ selection: { anchor: vue.state.doc.length } });
+    vue.contentDOM.focus({ preventScroll: true });
     return () => {
       avantSynchro.delete(enregistrer);
       const t = lire();
@@ -109,5 +143,20 @@ export default function Editeur({ chemin }: { chemin: string }) {
     };
   }, [chemin]);
   useEffect(() => recevoir.current(texteNote), [texteNote]);
-  return <div class="editeur" ref={hote} />;
+  return (
+    <div class="editeur">
+      <div class="outils" role="toolbar" aria-label="Mise en forme">
+        {OUTILS.map(([icone, nom, f]) => (
+          // Le bouton ne prend pas le focus : le clavier du téléphone reste ouvert.
+          <button type="button" key={nom} class="ui-btn ui-btn--ghost ui-btn--icon" aria-label={nom} title={nom} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onClick={() => {
+            const v = ecran.current;
+            if (!v) return;
+            v.focus();
+            f(v);
+          }}><Icone nom={icone} /></button>
+        ))}
+      </div>
+      <div ref={hote} />
+    </div>
+  );
 }

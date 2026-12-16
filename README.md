@@ -8,18 +8,18 @@ Notes Markdown et second cerveau, avec l’IA de son choix. Sur Windows, sur le 
 
 ## Ce que fait Cortex
 
-- **Vos fichiers restent des fichiers.** Des `.md` dans des dossiers, lisibles par Obsidian ou n’importe quel éditeur.
+- **Tes fichiers restent des fichiers.** Des `.md` dans des dossiers, lisibles par Obsidian ou n’importe quel éditeur.
 - **Capturer** du texte, une dictée, un dessin, une photo ou un lien, en deux gestes.
-- **Relier** : liens `[[entre notes]]`, notes qui citent, graphe, recherche tolérante aux fautes.
-- **Tâches** datées et récurrentes au format du plugin Tasks d’Obsidian, avec rappels.
+- **Relier** : liens `[[entre notes]]`, notes qui citent, graphe, recherche tolérante aux fautes, avec le passage trouvé.
+- **Tâches** datées ou non, récurrentes, reportées en deux gestes, au format du plugin Tasks d’Obsidian, avec rappels.
 - **Synchroniser** par un dépôt GitHub privé. Deux passages différents sont fusionnés ; le même passage est gardé en double. Rien n’est écrasé.
-- **Assistant** au choix : Claude, OpenAI, ou un modèle local par LM Studio ou Unsloth. Il répond avec ses sources et propose des changements, que vous acceptez ou refusez.
+- **Assistant** au choix : Claude, OpenAI, ou un modèle local par LM Studio ou Unsloth. Il répond avec ses sources et propose des changements, que tu acceptes ou refuses. La conversation se suit d’une question à l’autre.
 
 ## Commencer
 
-**Sur le web ou le téléphone.** Ouvrez l’adresse ci-dessus. Sur iPhone : Partager, puis « Sur l’écran d’accueil ». Pour synchroniser, créez un dépôt GitHub privé contenant au moins un fichier, puis un [jeton « fine-grained »](https://github.com/settings/personal-access-tokens/new) limité à ce dépôt, avec le droit *Contents : Read and write*. Collez-le dans Réglages.
+**Sur le web ou le téléphone.** Ouvre l’adresse ci-dessus. Sur iPhone : Partager, puis « Sur l’écran d’accueil ». Pour synchroniser, crée un dépôt GitHub privé contenant au moins un fichier, puis une [clé d’accès](https://github.com/settings/personal-access-tokens/new) limitée à ce dépôt, avec le droit *Contents : Read and write*. Colle les deux dans Réglages, Notes et synchro.
 
-**Sur Windows.** Installez, puis choisissez le dossier de vos notes. S’il s’agit d’un dépôt git relié à GitHub, la synchro marche aussitôt avec l’accès git du PC. L’installateur n’est pas signé : Windows peut afficher un avertissement au premier lancement.
+**Sur Windows.** Installe, puis crée un dossier ou choisis celui de tes notes. S’il s’agit d’un dépôt git relié à GitHub, la synchro marche aussitôt avec l’accès git du PC. L’installateur n’est pas signé : Windows peut afficher un avertissement au premier lancement.
 
 **Rappels, application fermée.** Voir [docs/RELAIS.md](docs/RELAIS.md).
 
@@ -27,10 +27,10 @@ Notes Markdown et second cerveau, avec l’IA de son choix. Sur Windows, sur le 
 
 | Donnée | Où |
 |---|---|
-| Notes, sons, photos | Votre appareil et votre dépôt GitHub privé |
-| Clés et jetons | Coffre de Windows ; sur le web, chiffrés dans le navigateur, protection plus faible |
-| Passages utiles à une question | Le moteur d’IA choisi, au moment de la demande |
-| Heures des rappels | Votre relais Cloudflare, si vous en installez un |
+| Notes, sons, photos | Ton appareil et ton dépôt GitHub privé |
+| Clés | Coffre de Windows ; sur le web, chiffrés dans le navigateur, protection plus faible |
+| Passages utiles à une question | L’IA choisie, au moment de la demande |
+| Heures des rappels | Ton relais Cloudflare, si tu en installes un |
 
 Cortex n’a ni serveur, ni compte, ni mesure d’audience.
 

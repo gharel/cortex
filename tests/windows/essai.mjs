@@ -41,10 +41,10 @@ try {
   p.on('console', (m) => m.type() === 'error' && erreurs.push(m.text()));
   const invoquer = (c, a) => p.evaluate(([x, y]) => window.__TAURI_INTERNALS__.invoke(x, y).then((v) => ({ v }), (e) => ({ e: String(e) })), [c, a]);
 
-  if (ancien === null) await p.getByRole('heading', { name: 'Ouvre tes notes' }).waitFor();
+  if (ancien === null) await p.getByRole('heading', { name: 'Où sont tes notes ?' }).waitFor();
   await invoquer('ouvrir_dossier', { dossier: coffre });
   await p.reload();
-  await p.getByRole('heading', { name: 'Aujourd’hui' }).waitFor();
+  await p.getByRole('heading', { name: 'Aujourd’hui', exact: true }).waitFor();
   await p.waitForTimeout(6000);
   assert.deepEqual(Object.fromEntries(empreintes(coffre)), avant, 'ouvrir le coffre ne change pas un octet');
   console.log(`ok  ouverture et synchro sans un octet changé (${Object.keys(avant).length} fichiers)`);
@@ -64,11 +64,15 @@ try {
   await p.locator('.rendu').getByText('Écrite par un autre outil').waitFor({ timeout: 8000 });
   console.log('ok  fichier ajouté par un autre outil visible');
 
-  await p.evaluate(() => (location.hash = 'reglages'));
+  await p.evaluate(() => (location.hash = 'reglages/notes'));
   const bouton = p.getByRole('button', { name: 'Synchroniser', exact: true });
   await bouton.click();
-  await p.waitForTimeout(3000);
-  assert.match(git(join(tmp, 'depot'), 'ls-tree', '-r', '--name-only', 'main'), /Essai\/Dehors\.md/);
+  // Les contrôles git du poste (recherche de secrets, par exemple) allongent l'envoi.
+  const debut = Date.now();
+  const distant = () => git(join(tmp, 'depot'), 'ls-tree', '-r', '--name-only', 'main');
+  while (!/Essai\/Dehors\.md/.test(distant()) && Date.now() - debut < 20_000) await p.waitForTimeout(500);
+  assert.match(distant(), /Essai\/Dehors\.md/);
+  if (process.env.DUREE) console.log(`    envoyé en ${Date.now() - debut} ms`);
   console.log('ok  synchro par git');
 
   await invoquer('poser_secret', { nom: 'unsloth', valeur: 'essai' });
@@ -78,6 +82,7 @@ try {
   assert.ok((await invoquer('secret', { nom: 'autre' })).e);
   console.log('ok  coffre à clés de Windows');
 
+  await p.evaluate(() => (location.hash = 'reglages/ia'));
   await p.locator('summary', { hasText: 'LM Studio' }).click();
   await p.locator('details[open]').getByLabel('Adresse', { exact: true }).fill('http://127.0.0.1:9/v1');
   await p.locator('details[open]').getByLabel('Adresse', { exact: true }).press('Tab');

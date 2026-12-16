@@ -44,6 +44,12 @@ fn ouvrir_dossier(app: AppHandle, etat: State<'_, Etat>, dossier: String) -> Res
     Ok(dossier)
 }
 #[tauri::command(async)]
+fn creer_dossier(app: AppHandle, etat: State<'_, Etat>) -> Result<String, String> {
+    let d = app.path().document_dir().map_err(|e| e.to_string())?.join("Cortex");
+    fs::create_dir_all(&d).map_err(|e| format!("Le dossier n'a pas pu être créé : {e}"))?;
+    ouvrir_dossier(app, etat, d.display().to_string())
+}
+#[tauri::command(async)]
 fn lister(etat: State<'_, Etat>) -> Result<Vec<Fichier>, String> {
     coffre::lister(&etat.racine()?)
 }
@@ -146,7 +152,7 @@ pub fn lancer() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            dossier, ouvrir_dossier, lister, lire, ecrire, supprimer, synchro_reglee, synchroniser, secret, poser_secret
+            dossier, ouvrir_dossier, creer_dossier, lister, lire, ecrire, supprimer, synchro_reglee, synchroniser, secret, poser_secret
         ])
         .run(tauri::generate_context!())
         .expect("Cortex n'a pas pu démarrer");

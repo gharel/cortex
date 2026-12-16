@@ -3,7 +3,7 @@ import './styles/socle-shadcn.css';
 import './styles/cortex.css';
 import { effect } from '@preact/signals';
 import { render } from 'preact';
-import { chargerPlan, chargerPropositions, executerPlan, traiterDemandes } from './assistant.ts';
+import { chargerPlan, chargerPropositions, executerPlan, lireCles, traiterDemandes } from './assistant.ts';
 import { completerLiens } from './capture.ts';
 import { demarrer, direErreur, fichiers, pret } from './etat.ts';
 import { abonnerMaj, appliquerMaj, demarrerMaj, etatMaj } from './maj.ts';
@@ -15,6 +15,7 @@ import { App } from './ui/App.tsx';
 render(<App />, document.getElementById('app')!);
 
 demarrerRappels();
+lireCles().catch(direErreur);
 demarrer().catch(direErreur);
 
 // Ce qui arrive par la synchro ou le disque : propositions, demandes du téléphone, sons et pages à compléter.

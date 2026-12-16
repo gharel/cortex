@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { propositions } from '../assistant.ts';
 import { voix } from '../capture.ts';
 import { avis, direErreur, lancerSynchro, ouvert, pret, relire, synchro } from '../etat.ts';
@@ -7,10 +7,10 @@ import { pf } from '../plateforme/index.ts';
 import { progres } from '../transcription.ts';
 import { Assistant } from './assistant.tsx';
 import { Capture } from './capture.tsx';
-import { aller, heureLisible, Icone, route, type Ecran, type NomIcone } from './commun.tsx';
+import { aller, heureLisible, Icone, replacer, route, type Ecran, type NomIcone } from './commun.tsx';
 import { Graphe } from './graphe.tsx';
 import { Jour } from './jour.tsx';
-import { Notes } from './notes.tsx';
+import { basculerEdition, Notes, NouvelleNote, proposerNouvelle } from './notes.tsx';
 import { Reglages } from './reglages.tsx';
 
 const ECRANS: [Ecran, string, NomIcone][] = [
@@ -68,7 +68,7 @@ function EtatSynchro({ court }: { court?: boolean }) {
     'hors-ligne': ['cloud-off', 'Hors ligne : tout est gardé ici'] as [NomIcone, string],
     echec: ['cloud-alert', s.message ?? 'La synchro a échoué'] as [NomIcone, string],
   }[s.etat];
-  const agir = () => (s.etat === 'non' ? aller('reglages') : void lancerSynchro());
+  const agir = () => (s.etat === 'non' ? aller('reglages/notes') : void lancerSynchro());
   return court ? (
     <button type="button" class={`ui-btn ui-btn--ghost ui-btn--icon etat-court ${s.etat}`} onClick={agir} aria-label={`${texte}. ${s.etat === 'non' ? 'Régler' : 'Synchroniser'}`}><Icone nom={icone} /></button>
   ) : (
@@ -77,10 +77,12 @@ function EtatSynchro({ court }: { court?: boolean }) {
 }
 
 function Nav({ classe, n }: { classe: string; n: number }) {
+  // Appuyer sur l'écran déjà ouvert revient à son début.
+  const ouvrir = (id: Ecran) => (route.value.ecran === id && !route.value.chemin && !route.value.mode ? scrollTo({ top: 0, behavior: 'smooth' }) : aller(id));
   return (
     <nav class={classe} aria-label="Écrans">
       {ECRANS.slice(0, n).map(([id, nom, icone]) => (
-        <button type="button" key={id} onClick={() => aller(id)} {...(route.value.ecran === id && { 'aria-current': 'page' as const })}>
+        <button type="button" key={id} onClick={() => ouvrir(id)} {...(route.value.ecran === id && { 'aria-current': 'page' as const })}>
           <Icone nom={icone} />
           <span>{nom}{id === 'assistant' && propositions.value.length > 0 && <span class="nombre" aria-label={`, ${propositions.value.length} à valider`}>{propositions.value.length}</span>}</span>
         </button>
@@ -89,29 +91,52 @@ function Nav({ classe, n }: { classe: string; n: number }) {
   );
 }
 
-const Accueil = () => (
-  <div class="accueil">
-    <h1>Ouvre tes notes</h1>
-    <p>Choisis le dossier de tes notes Markdown, par exemple ton coffre Obsidian. Cortex les lit sur place, sans les convertir.</p>
-    <div>
-      <button type="button" class="ui-btn" onClick={() => void pf.choisirDossier?.().then(async (d) => {
-        if (!d) return;
-        ouvert.value = d;
-        await relire();
-        void lancerSynchro();
-      }).catch(direErreur)}>Choisir le dossier</button>
+function Accueil() {
+  const [occupe, poser] = useState(false);
+  const ouvrir = (f: (() => Promise<string | null>) | undefined) => {
+    if (!f) return;
+    poser(true);
+    void f().then(async (d) => {
+      if (!d) return;
+      ouvert.value = d;
+      await relire();
+      void lancerSynchro();
+    }).catch(direErreur).finally(() => poser(false));
+  };
+  return (
+    <div class="accueil">
+      <h1>Où sont tes notes ?</h1>
+      <p>Cortex lit et écrit de simples fichiers dans un dossier de ton PC. Ils restent à toi, lisibles par n’importe quel éditeur.</p>
+      <div class="deux">
+        <div class="ui-card"><h2>Je commence</h2><p class="att">Crée le dossier « Cortex » dans tes Documents.</p><div><button type="button" class="ui-btn" disabled={occupe} onClick={() => ouvrir(pf.creerDossier)}>Créer mon dossier</button></div></div>
+        <div class="ui-card"><h2>J’ai déjà des notes</h2><p class="att">Ouvre un dossier de fichiers Markdown, par exemple celui d’Obsidian. Rien n’est converti.</p><div><button type="button" class="ui-btn ui-btn--outline" disabled={occupe} onClick={() => ouvrir(pf.choisirDossier)}>Choisir le dossier</button></div></div>
+      </div>
     </div>
+  );
+}
+
+const Avis = () => (
+  <div id="avis" role={avis.value?.erreur ? 'alert' : 'status'} hidden={!avis.value}>
+    {avis.value && <><span>{avis.value.texte}</span>{avis.value.action && <button type="button" onClick={() => { const a = avis.value?.action; avis.value = null; a?.faire(); }}>{avis.value.action.nom}</button>}</>}
   </div>
 );
 
 export function App() {
   const { ecran } = route.value;
+  useLayoutEffect(replacer, [route.value]);
   useEffect(() => {
     const touche = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k') return;
+      if ((pf.genre === 'windows' && ouvert.value === null) || document.querySelector('dialog[open]') || e.shiftKey) return;
+      const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
+      const k = e.key.toLowerCase();
+      if (ctrl && k === 'k') {
+        // Sur un grand écran, la liste est déjà à côté de la note.
+        if (route.value.ecran !== 'notes' || innerWidth < 900) aller('notes');
+        setTimeout(() => document.querySelector<HTMLInputElement>('#cherche')?.select(), 50);
+      } else if (ctrl && k === 'e') basculerEdition();
+      else if (pf.genre === 'web' ? e.altKey && !e.ctrlKey && e.code === 'KeyN' : ctrl && k === 'n') proposerNouvelle();
+      else return;
       e.preventDefault();
-      aller('notes');
-      setTimeout(() => document.getElementById('cherche')?.focus(), 50);
     };
     const message = (e: MessageEvent<{ type?: string; hash?: string }>) => void (e.data?.type === 'ouvrir' && e.data.hash && (location.hash = e.data.hash));
     addEventListener('keydown', touche);
@@ -125,6 +150,7 @@ export function App() {
     document.title = `${ECRANS.find(([id]) => id === ecran)![1]} · Cortex`;
   }, [ecran]);
   const ferme = pf.genre === 'windows' && ouvert.value === null;
+  if (ferme) return <><header class="haut ui-appbar seul"><Marque /><div class="ui-appbar__actions"><BoutonTheme /></div></header><main><Accueil /></main><Avis /></>;
   return (
     <>
       <div class="app">
@@ -146,15 +172,14 @@ export function App() {
           <main>
             {voix.value.etat === 'cours' && ecran !== 'capture' && <button type="button" class="ui-btn ui-btn--outline bandeau" onClick={() => aller('capture/voix')}><Icone nom="mic" />Dictée en cours : y revenir</button>}
             {progres.value && <p class="att bandeau" role="status">{progres.value}</p>}
-            {ferme ? (pret.value || ouvert.value === null) && <Accueil /> : !pret.value ? <p class="att">Lecture des notes…</p>
+            {!pret.value ? <p class="att">Lecture des notes…</p>
               : ecran === 'jour' ? <Jour /> : ecran === 'notes' ? <Notes /> : ecran === 'capture' ? <Capture /> : ecran === 'assistant' ? <Assistant /> : ecran === 'graphe' ? <Graphe /> : <Reglages />}
           </main>
         </div>
       </div>
       <Nav classe="bas" n={5} />
-      <div id="avis" role={avis.value?.erreur ? 'alert' : 'status'} hidden={!avis.value}>
-        {avis.value && <><span>{avis.value.texte}</span>{avis.value.action && <button type="button" onClick={() => { avis.value?.action?.faire(); avis.value = null; }}>{avis.value.action.nom}</button>}</>}
-      </div>
+      <NouvelleNote />
+      <Avis />
     </>
   );
 }

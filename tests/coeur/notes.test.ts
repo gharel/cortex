@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cheminSur, ignore, nomFichier } from '../../src/coeur/chemins.ts';
 import { analyser, poserPropriete, resoudre } from '../../src/coeur/md.ts';
 import { empreinte, versOctets, versTexte } from '../../src/coeur/octets.ts';
-import { cocher, ecrireTache, lireRegle, rappels, suivante, TacheChangee, texteRegle } from '../../src/coeur/taches.ts';
+import { cocher, ecrireTache, lireRegle, modifierTache, rappels, saisieDe, suivante, TacheChangee, texteRegle, type Saisie } from '../../src/coeur/taches.ts';
 
 describe('notes', () => {
   it('lit en-tête, liens, étiquettes et tâches, sans le code', () => {
@@ -72,5 +72,30 @@ describe('tâches', () => {
       ['A', 9],
       ['B', 8],
     ]);
+  });
+});
+
+describe('modifier une tâche', () => {
+  const faire = (l: string, s: Partial<Saisie> | null) => {
+    const texte = `# A\r\n\r\n${l}\r\nfin`;
+    const t = analyser('A.md', texte).taches[0]!;
+    return modifierTache(texte, t, s && { ...saisieDe(t), ...s }, '2026-12-16').split('\r\n').slice(2);
+  };
+  it('reporte sans toucher au reste', () => {
+    expect(faire('- [ ] Huiler #bois [due:: 2026-12-16] [repeat:: every year] [perso:: x]', { echeance: '2026-12-17' })[0]).toBe('- [ ] Huiler #bois [due:: 2026-12-17] [repeat:: every year] [perso:: x]');
+    expect(faire('- [ ] Huiler 📅 2026-12-16', { echeance: '2026-12-21' })[0]).toBe('- [ ] Huiler 📅 2026-12-21');
+  });
+  it('garde l’écart entre rappel et échéance', () => {
+    expect(faire('- [ ] Vol [due:: 2026-12-20] [rappel:: 2026-12-19T18:00]', { echeance: '2026-12-22' })[0]).toBe('- [ ] Vol [due:: 2026-12-22] [rappel:: 2026-12-21T18:00]');
+  });
+  it('retire la date, le rappel et la répétition', () => {
+    expect(faire('- [ ] Vol [due:: 2026-12-20] [rappel:: 2026-12-20T18:00] [repeat:: every week]', { echeance: '', heure: '', repeter: '' })[0]).toBe('- [ ] Vol');
+  });
+  it('change le titre, date une tâche sans date, supprime la ligne', () => {
+    expect(faire('  - [ ] Vol [priority:: high]', { titre: 'Train $& de nuit', echeance: '2026-12-18' })[0]).toBe('  - [ ] Train $& de nuit [priority:: high] [due:: 2026-12-18]');
+    expect(faire('- [ ] Vol', null)).toEqual(['fin']);
+  });
+  it('une saisie inchangée rend le texte à l’identique', () => {
+    for (const l of ['- [ ] A [[B]] c [due:: 2026-12-16]', '* [ ] Boire 🔁 every day 📅 2026-12-16', '- [ ] X [rappel:: 2026-12-16T09:00]']) expect(faire(l, {})[0]).toBe(l);
   });
 });

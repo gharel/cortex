@@ -23,6 +23,7 @@ async function fauxClaude(ctx: BrowserContext, reponses: string[], fin = 'end_tu
   return recues;
 }
 async function poserCle(page: import('@playwright/test').Page, nom: string) {
+  await page.evaluate(() => (location.hash = 'reglages/ia'));
   await page.locator('summary', { hasText: nom }).click();
   await page.locator(`#s-${nom.toLowerCase()}`).fill('cle-de-test');
   await page.locator(`#s-${nom.toLowerCase()}`).press('Enter');
@@ -88,8 +89,31 @@ test('un moteur compatible OpenAI répond en flux, sans son raisonnement', async
   await page.locator('details[open]').getByRole('button', { name: 'Tester la connexion' }).click();
   await expect(page.getByText('Connecté : 1 modèle disponible.')).toBeVisible();
   await page.evaluate(() => (location.hash = 'assistant'));
-  await page.getByLabel('Moteur', { exact: true }).selectOption('openai');
+  await page.getByLabel('IA utilisée', { exact: true }).selectOption('openai');
   await page.getByLabel('Question').fill('Quand huiler ?');
   await page.getByRole('button', { name: 'Demander' }).click();
   await expect(page.locator('.reponse')).toHaveText(/^\s*Réponse Huiler\s*$/);
+});
+
+test('sans clé, l’assistant prévient avant ; ensuite la conversation suit et survit au rechargement', async ({ page, context }) => {
+  await new FauxGitHub(COFFRE).brancher(context);
+  const recues = await fauxClaude(context, ['Le kwila [[Bois]].', 'Aucun [[Bois]].']);
+  await relier(page, 'PC');
+  await page.evaluate(() => (location.hash = 'assistant'));
+  await expect(page.getByLabel('Question')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ajouter une clé' }).click();
+  await page.locator('#s-claude').fill('cle-de-test');
+  await page.locator('#s-claude').press('Enter');
+  await expect(page.locator('#s-claude')).toHaveAttribute('placeholder', 'Enregistré');
+  await page.evaluate(() => (location.hash = 'assistant'));
+  await expect(page.getByLabel('IA utilisée')).toContainText('Claude Opus 5.5');
+  for (const q of ['Quel bois résiste aux termites ?', 'Et l’entretien ?']) {
+    await page.getByLabel('Question').fill(q);
+    await page.getByRole('button', { name: 'Demander' }).click();
+    await expect(page.getByRole('button', { name: 'Demander' })).toBeEnabled();
+  }
+  await expect(page.getByText('Sources :')).toHaveCount(2);
+  expect(JSON.stringify(recues[1]!.corps)).toContain('Question : Quel bois résiste aux termites ?');
+  await page.reload();
+  await expect(page.getByText('Quel bois résiste aux termites ?')).toBeVisible();
 });

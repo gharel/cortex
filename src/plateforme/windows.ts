@@ -15,6 +15,7 @@ export const windows: Plateforme = {
     const d = await open({ directory: true, title: 'Choisir le dossier des notes' });
     return d ? invoke<string>('ouvrir_dossier', { dossier: d }) : null;
   },
+  creerDossier: () => invoke<string>('creer_dossier'),
   lister: () => invoke('lister'),
   async lire(chemin) {
     const b = await invoke<string | null>('lire', { chemin });

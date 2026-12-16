@@ -25,10 +25,19 @@ function lireRoute(): { ecran: Ecran; chemin?: string; mode?: string } {
   return { ecran: ECRANS.includes(tete as Ecran) ? (tete as Ecran) : 'jour', ...(reste[0] && { mode: reste[0] }) };
 }
 export const route = signal(lireRoute());
+// Chaque écran retrouve sa position au retour ; une note s'ouvre toujours en haut.
+const positions = new Map<string, number>();
+let ici = location.hash;
+history.scrollRestoration = 'manual';
 addEventListener('hashchange', () => {
+  positions.set(ici, scrollY);
+  ici = location.hash;
   route.value = lireRoute();
-  scrollTo(0, 0);
 });
+/** À appeler une fois l'écran affiché. */
+export const replacer = (): void => scrollTo(0, route.value.chemin ? 0 : (positions.get(ici) ?? 0));
+/** Raccourci affiché. Un navigateur garde Ctrl+N pour lui : sur le web, c'est Alt+N. */
+export const touche = (c: string): string => `${c === 'N' && pf.genre === 'web' ? 'Alt' : 'Ctrl'} + ${c}`;
 export const aller = (h: string): void => void (location.hash = h);
 export const ouvrirNote = (chemin: string): void => aller(`note/${encodeURIComponent(chemin)}`);
 
@@ -67,12 +76,12 @@ export function Media({ chemin }: { chemin: string }) {
 }
 
 // ---------- Boîte de dialogue ----------
-export function Dialogue({ titre, fermer, children }: { titre: string; fermer: () => void; children: ComponentChildren }) {
+export function Dialogue({ titre, fermer, bas, children }: { titre: string; fermer: () => void; bas?: boolean; children: ComponentChildren }) {
   const r = useRef<HTMLDialogElement>(null);
   useEffect(() => r.current?.showModal(), []);
   return (
-    <dialog ref={r} onClose={fermer} aria-label={titre}>
-      <div class="pile" style="gap:16px">
+    <dialog ref={r} class={bas ? 'tiroir' : ''} onClose={fermer} onClick={(e) => void (bas && e.target === r.current && fermer())} aria-label={titre}>
+      <div class="pile contenu-dialogue">
         <h2>{titre}</h2>
         {children}
       </div>
