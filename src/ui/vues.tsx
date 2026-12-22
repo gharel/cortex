@@ -2,14 +2,14 @@
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import type { Tache } from '../coeur/md.ts';
-import { nomChamp, nomValeur } from '../coeur/proprietes.ts';
+import { champsDe, nomChamp, nomLien, nomValeur } from '../coeur/proprietes.ts';
 import { jourLocal, plusJours } from '../coeur/taches.ts';
-import { estStatut, teinteStatut } from '../coeur/teintes.ts';
+import { estFini, estStatut, teinteStatut } from '../coeur/teintes.ts';
 import { CHOIX_VUE, nouveauType, plurielType, trier, valeur, type Affichage, type Choix, type Vue as TVue } from '../coeur/vues.ts';
 import { changerPropriete, colonnesDe, dossierPour, garderVue, modeleDe, modeles, nomDeChemin, nomNote, retirerVue, typesPresents, valeursDe, vues } from '../coffre.ts';
 import { actives, dire, direErreur, synchro, viser, type NoteLue } from '../etat.ts';
 import { regler, reglages } from '../reglages.ts';
-import { aller, Bic, dateLisible, Dialogue, Icone, leJour, LienNote, lisibleChemin, ouvrirMenu, petit, suivre, type NomIcone } from './commun.tsx';
+import { aller, Bic, dateCourte, dateLisible, Dialogue, Icone, leJour, LienNote, lisibleChemin, ouvrirMenu, petit, suivre, type NomIcone } from './commun.tsx';
 import { useMorceaux } from './morceaux.tsx';
 import { CarteNote, proposerNouvelle, Retour } from './notes.tsx';
 import { ChampPropriete } from './note.tsx';
@@ -76,6 +76,25 @@ function Tableau({ v, l, c, poser }: { v: TVue; l: NoteLue[]; c: Choix; poser: (
       <button type="button" onClick={() => poser({ tri: k, sens: cle === k && c.sens === 1 ? -1 : 1 })}>{nom}{cle === k && <Icone nom={c.sens === 1 ? 'arrow-up' : 'arrow-down'} />}</button>
     </th>
   );
+  if (petit.value) {
+    // Une ligne par note : au doigt, un tableau large cacherait tout sauf le nom.
+    const autres = v.colonnes.filter((k) => k !== v.statut && k !== v.jour);
+    const lire = (n: NoteLue, k: string) => champsDe(n.texte).find((x) => x.cle === k);
+    return (
+      <div role="region" aria-label={`Tableau ${v.nom}`}>
+        <ul class="ui-card tab-tel">{vus.map((n) => {
+          const infos = autres.map((k) => lire(n, k)).filter((x) => x?.valeur || x?.items?.length).map((x) => (x!.items?.length ? x!.items.map(nomLien).join(', ') : DATE.test(x!.valeur) ? `${nomChamp(x!.cle).toLowerCase()} ${dateCourte(x!.valeur)}` : x!.lien ? nomDeChemin(viser(x!.valeur) ?? x!.valeur) : nomValeur(x!.valeur)));
+          return (
+            <li class="ligne" key={n.chemin}><div>
+              <LienNote chemin={n.chemin} />
+              {infos.length > 0 && <p class="att deux-lignes">{infos.join(' · ')}</p>}
+              <div class="rang">{[v.statut, v.jour].filter((k) => k && (v.colonnes.includes(k))).map((k) => <span class="cell" key={k}><ChampPropriete n={n} cle={k} annonce /></span>)}</div>
+            </div></li>
+          );
+        })}</ul>{suite}
+      </div>
+    );
+  }
   return (
     <div class="vt" role="region" aria-label={`Tableau ${v.nom}`} tabIndex={0}>
       <table>
@@ -90,12 +109,15 @@ function Tableau({ v, l, c, poser }: { v: TVue; l: NoteLue[]; c: Choix; poser: (
 const passer = (n: NoteLue, v: TVue, s: string) => {
   if (valeur(n, v.statut) !== s) void changerPropriete(n.chemin, v.statut, s, `« ${nomNote(n)} » passe en « ${nomValeur(s) || 'À compléter'} ».`).catch(direErreur);
 };
-const FINIS = ['done', 'terminé'];
-/** Ce qui situe une carte : le client, puis la date. */
+const restantes = (n: NoteLue) => {
+  const nb = n.taches.filter((t) => !t.faite && t.titre).length;
+  return nb > 1 ? `${nb} tâches restantes` : nb ? '1 tâche restante' : '';
+};
+/** Ce qui situe une carte : le client, la date, puis ce qu'il reste à faire. */
 function Infos({ n, v }: { n: NoteLue; v: TVue }) {
   const j = valeur(n, v.jour);
   const client = v.colonnes.includes('client') ? valeur(n, 'client') : '';
-  const l = [client && nomDeChemin(viser(client) ?? client), v.jour && (DATE.test(j) ? <span class={j < jourLocal() && !FINIS.includes(valeur(n, v.statut)) ? 'retard' : ''}>{dateLisible(j)}</span> : 'sans date')].filter(Boolean);
+  const l = [client && nomDeChemin(viser(client) ?? client), v.jour && (DATE.test(j) ? <span class={j < jourLocal() && !estFini(valeur(n, v.statut)) ? 'retard' : ''}>{dateLisible(j)}</span> : 'sans date'), restantes(n)].filter(Boolean);
   return l.length ? <p class="att phrase">{l.map((x, i) => <>{i > 0 && ', '}{x}</>)}</p> : null;
 }
 function Colonne({ v, l, nom, etats }: { v: TVue; l: NoteLue[]; nom: string; etats: string[] }) {
@@ -119,10 +141,11 @@ function Kanban({ v, l, statut }: { v: TVue; l: NoteLue[]; statut: string }) {
   const cols = [...(l.some((n) => !valeur(n, v.statut)) ? [''] : []), ...etats];
   const de = (s: string) => l.filter((n) => valeur(n, v.statut) === s);
   const nom = (s: string) => nomValeur(s) || 'À compléter';
-  const [vu, voir] = useState(statut);
+  const [vu, voir] = useState<string | null>(statut || null);
   if (petit.value) {
     // Un statut à la fois : les cartes restent lisibles, et le compte dit où il y a quelque chose.
-    const ici = cols.includes(vu) ? vu : (cols.find((s) => de(s).length) ?? cols[0] ?? '');
+    const plein = (...t: string[]) => cols.find((s) => t.includes(teinteStatut(s)) && de(s).length);
+    const ici = vu !== null && cols.includes(vu) ? vu : (plein('encours') ?? plein('afaire') ?? plein('attente') ?? cols.find((s) => de(s).length) ?? cols[0] ?? '');
     return (
       <div class="pile" role="region" aria-label={`Kanban ${v.nom}`}>
         <div class="etats" role="group" aria-label="Statut affiché">{cols.map((s) => <button type="button" class="puce" data-t={teinteStatut(s)} key={s} aria-pressed={s === ici} onClick={() => voir(s)}>{nom(s)} <span class="att">{de(s).length}</span></button>)}</div>
@@ -236,7 +259,7 @@ function UneVue({ v }: { v: TVue }) {
             <div class="filtres">
               {clients.length > 1 && Filtre({ k: 'client', nom: 'Client', liste: clients, dit: (x) => nomDeChemin(viser(x) ?? x) })}
               {etats.length > 1 && !kanbanTel && Filtre({ k: 'statut', nom: 'Statut', liste: etats, dit: nomValeur })}
-              {affichage !== 'calendrier' && <select class="ui-select" aria-label="Trier" value={v.jour ? (c.tri === v.jour ? 'jour' : c.tri) : c.tri === 'jour' ? 'nom' : c.tri} onChange={(e) => poser({ tri: e.currentTarget.value, sens: 1 })}>{v.jour && <option value="jour">Par date</option>}<option value="nom">Par nom</option>{!['jour', 'nom', v.jour].includes(c.tri) && <option value={c.tri}>{nomChamp(c.tri)}</option>}</select>}
+              {affichage !== 'calendrier' && <select class="ui-select" aria-label="Trier" value={v.jour ? (c.tri === v.jour ? 'jour' : c.tri) : c.tri === 'jour' ? 'nom' : c.tri} onChange={(e) => poser({ tri: e.currentTarget.value, sens: 1 })}>{v.jour && <option value="jour">Par date</option>}<option value="nom">Par nom</option>{(petit.value ? v.colonnes : [c.tri]).filter((k) => !['jour', 'nom', v.jour].includes(k)).map((k) => <option key={k} value={k}>{nomChamp(k)}</option>)}</select>}
             </div>
           </div>
           {!l.length ? <div class="vide rang entre"><span>Aucune note avec ces filtres.</span><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onClick={() => poser({ statut: '', client: '' })}>Tout afficher</button></div>

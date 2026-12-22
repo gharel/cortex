@@ -17,13 +17,26 @@ const cle = (t: string) => nomFichier(t).toLowerCase();
 /** Vrai si ce titre est celui du fichier, aux accents et signes interdits près. */
 export const memeNom = (chemin: string) => (titre: string): boolean => cle(titre) === cle(nomDe(chemin));
 /** Nom d'une note : celui du fichier, avec les accents de son titre quand c'est le même. */
-export const nomNote = (n: Pick<NoteLue, 'chemin' | 'titre'>): string => {
+export const nomEcrit = (n: Pick<NoteLue, 'chemin' | 'titre'>): string => {
   const f = nomDe(n.chemin);
   return cle(n.titre) === cle(f) ? n.titre : f;
 };
+/** « 2026-12-22 » se lit « Mardi 22 décembre » ; le fichier, lui, garde son nom. */
+const enDate = (nom: string): string | null => {
+  const d = /^\d{4}-\d\d-\d\d$/.test(nom) ? new Date(`${nom}T12:00:00`) : null;
+  if (!d || Number.isNaN(d.getTime())) return null;
+  const t = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }).replace(/ 1 /, ' 1er ');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+/** Vrai si la note est celle d'un jour : la renommer la détacherait de sa date. */
+export const estDuJour = (chemin: string): boolean => enDate(nomDe(chemin)) !== null;
+/** Nom affiché. Ne jamais l'écrire dans un fichier : voir `nomEcrit`. */
+export const nomNote = (n: Pick<NoteLue, 'chemin' | 'titre'>): string => enDate(nomDe(n.chemin)) ?? nomEcrit(n);
+/** Pour ranger par nom : les jours dans l'ordre des dates. */
+export const nomTri = (n: Pick<NoteLue, 'chemin' | 'titre'>): string => (estDuJour(n.chemin) ? nomDe(n.chemin) : nomEcrit(n));
 export const nomDeChemin = (c: string): string => {
   const n = notes.value.get(c);
-  return n ? nomNote(n) : nomDe(c);
+  return n ? nomNote(n) : (enDate(nomDe(c)) ?? nomDe(c));
 };
 
 // ---------- Modèles ----------

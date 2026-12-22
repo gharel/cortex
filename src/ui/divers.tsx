@@ -42,6 +42,7 @@ export function MenuTelephone() {
       <h1>Menu</h1>
       <div class="arbre-tel"><nav class="nav" aria-label="Autres écrans">
         {el('Graphe', 'graphe', 'waypoints')}
+        {el('Vérifier le coffre', 'controle', 'list-checks')}
         {el('Corbeille', 'corbeille', 'trash-2', jetees.value.length)}
         {el('Réglages', 'reglages', 'settings')}
         <BoutonTheme ligne />

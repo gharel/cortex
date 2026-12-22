@@ -1,5 +1,20 @@
 # Versions
 
+## 1.3.0 (23 décembre 2026)
+
+- **Dates en toutes lettres** : « Appeler Lumio demain à 9 h » donne la date et le rappel. « Chaque lundi », « dans deux semaines » ou « le 12 janvier » aussi.
+- **Reporter en un geste** : un bouton sur chaque tâche, et « Tout reporter à aujourd’hui » pour les retards, avec retour possible.
+- **Déjà faites** : les tâches cochées du jour restent dans une liste repliée, d’où elles se rouvrent.
+- **Jours à venir** : la semaine part d’aujourd’hui et avance avec des flèches. Une tâche ajoutée va au jour choisi.
+- **Capturer une tâche** : un sixième mode dans l’écran Capturer.
+- **Toutes les notes** : la liste complète, à filtrer par type, dossier et étiquette.
+- **Vérifier le coffre** : liens cassés, échéances dépassées, statuts vides et dates illisibles, à corriger sur place et sans IA.
+- **Vues** : les projets terminés passent en dernier, les cartes comptent les tâches restantes, le calendrier montre les tâches d’office.
+- **Couleurs** : un statut n’a plus jamais la couleur d’un type de note.
+- **Téléphone** : bandeau et couverture plus bas, tableau en liste, kanban ouvert sur « En cours », message qui ne cache plus un menu.
+- **Dates lisibles** : « 30 nov. » dans les tableaux, « Mardi 22 décembre » pour une note du jour. Les fichiers gardent leur nom.
+- **Écrans plus calmes** : vues toujours visibles à gauche, une seule invitation à régler l’IA, boutons de tableau pendant l’édition seulement.
+
 ## 1.2.0 (23 décembre 2026)
 
 - **Couleurs** : un bleu violet, un fond légèrement crème et un thème sombre assorti remplacent le noir et blanc.

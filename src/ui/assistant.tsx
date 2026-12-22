@@ -130,7 +130,7 @@ export function Assistant() {
       {!propositions.value.length && (
         <div class="ui-card"><h2>À valider</h2>
           <p class="att" role="status">{travail.value ? `${travail.value} : en cours…` : 'Rien en attente. L’assistant ne change jamais une note sans ton accord.'}</p>
-          {nb > 0 && <div><button type="button" class="ui-btn ui-btn--outline" disabled={Boolean(travail.value) || Boolean(absent)} onClick={() => void lancer('ranger', aTrier.value.map((n) => n.chemin))}><Icone nom="sparkles" />{nb > 1 ? `Ranger les ${nb} notes à trier` : 'Ranger la note à trier'}</button></div>}
+          {nb > 0 && !absent && <div><button type="button" class="ui-btn ui-btn--outline" disabled={Boolean(travail.value)} onClick={() => void lancer('ranger', aTrier.value.map((n) => n.chemin))}><Icone nom="sparkles" />{nb > 1 ? `Ranger les ${nb} notes à trier` : 'Ranger la note à trier'}</button></div>}
         </div>
       )}
     </>
@@ -151,7 +151,8 @@ export function Assistant() {
       {!fil.value.length && !absent && sujets.length > 0 && <div class="rang">{sujets.map((q) => <button type="button" class="puce" key={q} onClick={() => demander(q)}>{q}</button>)}</div>}
       {absent ? (
         <div class="manque pile">
-          <p>{absent === 'cle' ? `Pour répondre, ${moteur.nom} a besoin d’une clé d’accès. Tu peux aussi choisir une autre IA en haut de l’écran.` : `Il reste à choisir un modèle pour ${moteur.nom}.`}</p>
+          <p>L’assistant répond à partir de tes notes, range celles à trier, résume ta journée et relève les oublis. Rien ne change sans ton accord.</p>
+          <p class="att">{absent === 'cle' ? `Pour répondre, ${moteur.nom} a besoin d’une clé d’accès. Tu peux aussi choisir une autre IA en haut de l’écran.` : `Il reste à choisir un modèle pour ${moteur.nom}.`}</p>
           <div><button type="button" class="ui-btn" onClick={reglerIa}><Icone nom="key-round" />{absent === 'cle' ? 'Ajouter une clé' : 'Choisir un modèle'}</button></div>
         </div>
       ) : (
@@ -166,13 +167,7 @@ export function Assistant() {
     void poserPlan(deja ? planifiees.value.map((x) => (x.id === p.id ? { ...x, active } : x)) : [...planifiees.value, { ...p, id: crypto.randomUUID(), active }]).catch(direErreur);
   };
   // Sans IA réglée, une liste d'automatisations promettrait ce qui ne peut pas marcher.
-  const automatisations = absent && !planifiees.value.length ? (
-    <div class="ui-card"><h2>Automatisations</h2>
-      <p>L’assistant peut ranger tes notes à trier, résumer ta journée et relever les oublis, sans que tu aies à y penser.</p>
-      <p class="att">Il lui faut une IA.</p>
-      <div><button type="button" class="ui-btn ui-btn--outline" onClick={reglerIa}><Icone nom="key-round" />Régler une IA</button></div>
-    </div>
-  ) : (
+  const automatisations = absent && !planifiees.value.length ? null : (
     <div class="ui-card">
       <div class="rang entre"><h2>Automatisations</h2><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onClick={() => poserPlanOuvert({ ...NEUVE, action: 'consigne', moteur: reglages.value.moteur })}><Icone nom="plus" />Ajouter</button></div>
       <ul>
@@ -188,7 +183,7 @@ export function Assistant() {
     <div class="scene"><section class="ecran">
       <div class="rang entre"><h1>Assistant</h1><div class="choix-moteur"><ChoixMoteur nom="IA utilisée" valeur={reglages.value.moteur} poser={(m) => regler({ moteur: m })} /></div></div>
       {passeParPC(moteur.id) && <p class="att">{moteur.nom} tourne sur ton PC : la demande part par la synchro, et la réponse revient quand l’application Windows est ouverte.</p>}
-      {petit.value ? <div class="col">{valider}{question_}{automatisations}</div> : <div class="deux">{question_}<div class="col">{valider}{automatisations}</div></div>}
+      {absent && !propositions.value.length && !travail.value && !planifiees.value.length ? question_ : petit.value ? <div class="col">{propositions.value.length || travail.value ? <>{valider}{question_}</> : <>{question_}{valider}</>}{automatisations}</div> : <div class="deux">{question_}<div class="col">{valider}{automatisations}</div></div>}
       {plan && <Planifier p={plan} fermer={() => poserPlanOuvert(null)} />}
     </section></div>
   );

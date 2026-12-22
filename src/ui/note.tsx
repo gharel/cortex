@@ -8,13 +8,13 @@ import { enTete, titrer } from '../coeur/md.ts';
 import { remplir } from '../coeur/modeles.ts';
 import { champsDe, DISCRETES, genreDe, nomChamp, NOMS, nomLien, nomValeur, poser, typeVise, type Champ } from '../coeur/proprietes.ts';
 import { jourLocal } from '../coeur/taches.ts';
-import { estStatut, teinteStatut, teinteType } from '../coeur/teintes.ts';
+import { estFini, estStatut, teinteStatut, teinteType } from '../coeur/teintes.ts';
 import { nouveauType, titreLiees, valeur } from '../coeur/vues.ts';
-import { ajouterLigne, basculerFavori, changerPropriete, citations, cote, dossierPour, favoris, liees, memeNom, modeleDe, modeles, nomDeChemin, nomNote, notesDuType, onglets, valeursDe, type Modele } from '../coffre.ts';
+import { ajouterLigne, basculerFavori, changerPropriete, citations, cote, dossierPour, estDuJour, favoris, liees, memeNom, modeleDe, modeles, nomDeChemin, nomNote, notesDuType, onglets, valeursDe, type Modele } from '../coffre.ts';
 import { archives, aRelier, deplacer, dire, direErreur, dossierModeles, dossierProbable, dossiers, DOSSIERS_NEUFS, ecrireNote, estModele, lisible, notes, recentes, supprimerNote, viser, type NoteLue } from '../etat.ts';
 import { pf } from '../plateforme/index.ts';
 import { regler, reglages } from '../reglages.ts';
-import { aller, Bic, dateLisible, Dialogue, Icone, ICONE_TYPE, Jeton, leJour, LienNote, lisibleChemin, ouvrirMenu, ouvrirNote, ouvrirVersions, petit, Ronds, route, type Choisir, type NomIcone } from './commun.tsx';
+import { aller, Bic, dateCourte, dateLisible, Dialogue, Icone, ICONE_TYPE, Jeton, leJour, LienNote, lisibleChemin, ouvrirMenu, ouvrirNote, ouvrirVersions, petit, Ronds, route, type Choisir, type NomIcone } from './commun.tsx';
 import { aEcrire, editions, enAttente } from './edition.ts';
 import { Autour } from './graphe.tsx';
 import { useMorceaux } from './morceaux.tsx';
@@ -85,6 +85,7 @@ function Titre({ n }: { n: NoteLue }) {
     if (!v || v === nom) return void (r.current!.textContent = nom);
     void renommer(n.chemin, v).catch((e: unknown) => (direErreur(e), r.current && (r.current.textContent = nom)));
   };
+  if (estDuJour(n.chemin)) return <h1 class="titre">{nom}</h1>;
   return (
     <h1 class="titre">
       <span ref={r} role="textbox" aria-label="Titre de la note" contentEditable="plaintext-only" spellcheck={false} onBlur={garder} onKeyDown={(e) => {
@@ -121,7 +122,12 @@ export function ChampPropriete({ n, cle, annonce }: { n: NoteLue; cle: string; a
       </select>
     );
   }
-  if (genre === 'date' && (!c.valeur || DATES.test(c.valeur))) return <input aria-label={nom} type="date" class={c.valeur ? '' : 'vide-date'} value={c.valeur} onChange={(e) => garder(e.currentTarget.value)} />;
+  // La date se lit en clair ; le champ du navigateur prend sa place dès qu'on y entre.
+  if (genre === 'date' && (!c.valeur || DATES.test(c.valeur)))
+    return (
+      <span class="champ-date"><span class={c.valeur ? 'phrase' : 'phrase att'} aria-hidden="true">{c.valeur ? (annonce ? dateCourte(c.valeur) : dateLisible(c.valeur)) : 'À compléter'}</span>
+        <input aria-label={nom} type="date" value={c.valeur} onClick={(e) => { try { e.currentTarget.showPicker(); } catch { /* Calendrier indisponible : la date se tape. */ } }} onChange={(e) => garder(e.currentTarget.value)} /></span>
+    );
   return (
     <input aria-label={nom} type="text" value={c.valeur} placeholder="À compléter" onKeyDown={(e) => void (e.key === 'Enter' && e.currentTarget.blur())} onChange={(e) => {
       const v = e.currentTarget.value.trim();
@@ -168,7 +174,7 @@ function Proprietes({ n }: { n: NoteLue }) {
   };
   const montrees = depliees ? l : petit.value ? [] : l.filter((c) => vues.current.has(c.cle));
   const vides = l.filter((c) => !vues.current.has(c.cle)).length;
-  const resume = l.filter((c) => c.valeur).slice(0, 4).map((c) => ({ statut: estStatut(c.cle) && c.valeur, texte: DATES.test(c.valeur) ? dateLisible(c.valeur) : genreChamp(c) === 'choix' ? nomValeur(c.valeur) : c.lien ? nomDeChemin(viser(c.valeur) ?? c.valeur) : c.valeur }));
+  const resume = l.filter((c) => c.valeur).slice(0, 3).map((c) => ({ statut: estStatut(c.cle) && c.valeur, texte: DATES.test(c.valeur) ? dateLisible(c.valeur) : genreChamp(c) === 'choix' ? nomValeur(c.valeur) : c.lien ? nomDeChemin(viser(c.valeur) ?? c.valeur) : c.valeur }));
   const ajouter = (cle: string) => {
     vues.current.add(cle);
     if (petit.value && !depliees) basculer();
@@ -183,7 +189,7 @@ function Proprietes({ n }: { n: NoteLue }) {
   ]);
   return (
     <div class={`props${l.length ? '' : ' sans'}`}>
-      {petit.value && l.length > 0 && <button type="button" class="resume" aria-expanded={depliees} onClick={basculer}>{depliees || !resume.length ? <span class="att">{depliees ? 'Propriétés' : 'Propriétés vides'}</span> : <span class="sr">Propriétés : </span>}{!depliees && resume.map((x, i) => <span class="puce fixe" {...(x.statut && { 'data-t': teinteStatut(x.statut) })} key={i}>{x.texte}</span>)}<Icone nom="chevron-down" /></button>}
+      {petit.value && l.length > 0 && <button type="button" class="resume" aria-expanded={depliees} onClick={basculer}>{depliees || !resume.length ? <span class="att">{depliees ? 'Propriétés' : 'Propriétés vides'}</span> : <span class="sr">Propriétés : </span>}{!depliees && resume.map((x, i) => <span class="puce fixe" {...(x.statut && { 'data-t': teinteStatut(x.statut) })} key={i}><span>{x.texte}</span></span>)}<Icone nom="chevron-down" /></button>}
       {montrees.map((c) => (
         <div class="prop" key={c.cle} data-prop={c.cle}>
           <span><Icone nom={ICONES[genreChamp(c)]!} />{nomChamp(c.cle)}</span>
@@ -226,7 +232,7 @@ function Groupe({ titre, l, n }: { titre: string; l: NoteLue[]; n: NoteLue }) {
       {l.length ? <ul>{vues.map((x) => {
         const etat = valeur(x, 'statut_projet') || valeur(x, 'statut_client');
         const jour = valeur(x, 'echeance') || valeur(x, 'date');
-        return <li class="ligne" key={x.chemin}><div><LienNote chemin={x.chemin} nom={court(x)} /></div>{etat && <span class="puce fixe" data-t={teinteStatut(etat)}>{nomValeur(etat)}</span>}<span class={`att jr${valeur(x, 'type') === 'projet' && jour && jour < jourLocal() && etat !== 'done' ? ' retard' : ''}`}>{DATES.test(jour) ? dateLisible(jour) : valeur(x, 'type') === 'projet' ? 'Sans échéance' : ''}</span></li>;
+        return <li class="ligne" key={x.chemin}><div><LienNote chemin={x.chemin} nom={court(x)} /></div>{etat && <span class="puce fixe" data-t={teinteStatut(etat)}>{nomValeur(etat)}</span>}<span class={`att jr${valeur(x, 'type') === 'projet' && jour && jour < jourLocal() && !estFini(etat) ? ' retard' : ''}`}>{DATES.test(jour) ? dateLisible(jour) : valeur(x, 'type') === 'projet' ? 'Sans échéance' : ''}</span></li>;
       })}</ul> : <p class="att">Aucun projet pour ce client.</p>}
       {suite}
     </section>

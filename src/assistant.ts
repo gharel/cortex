@@ -8,6 +8,7 @@ import {
 import { finDeLigne } from './coeur/md.ts';
 import { champsDe } from './coeur/proprietes.ts';
 import { jourLocal, plusJours } from './coeur/taches.ts';
+import { estFini } from './coeur/teintes.ts';
 import { valeur } from './coeur/vues.ts';
 import { cheminDuJour, dater, modeles } from './coffre.ts';
 import { actives, aTrier, boite, chercher, creerNote, deplacer, dire, direErreur, dossiers, ecrireJson, ecrireNote, estModele, fichiers, journal, lireJson, notes, supprimer, surDeplacement, viser, viserMedia } from './etat.ts';
@@ -134,20 +135,27 @@ function notesProches(chemins: string[]): string[] {
   }
   return [...r].filter((c) => c && c.includes('/') && !chemins.includes(c) && actives.value.some((n) => n.chemin === c)).slice(0, 12);
 }
+export interface Probleme {
+  chemin: string;
+  genre: 'lien' | 'retard' | 'statut' | 'date';
+  /** Propriété à corriger, ou note que vise le lien. */
+  cle: string;
+  probleme: string;
+}
 /** Problèmes certains du coffre, relevés sans IA : elle ne fait que proposer leur correction. */
-export function controler(): { chemin: string; probleme: string }[] {
+export function controler(): Probleme[] {
   const auj = jourLocal();
   return actives.value.filter((n) => n.chemin.includes('/')).flatMap((n) => {
-    const casses = n.liens.filter((l) => !viser(l) && !viserMedia(l)).map((l) => `lien vers une note absente : [[${l}]]`);
+    const casses = [...new Set(n.liens)].filter((l) => !viser(l) && !viserMedia(l)).map((l) => ({ genre: 'lien' as const, cle: l, probleme: `lien vers une note absente : [[${l}]]` }));
     const c = champsDe(n.texte);
     const type = valeur(n, 'type');
     const statut = c.find((x) => /^statut/.test(x.cle));
     const p = [
-      ...(statut && !statut.valeur ? [`${statut.cle} vide`] : []),
-      ...(type === 'projet' && valeur(n, 'echeance') && valeur(n, 'echeance') < auj && valeur(n, 'statut_projet') !== 'done' ? ['échéance dépassée'] : []),
-      ...c.filter((x) => /^(created|updated|date|echeance|dernier_echange|prochaine_action)$/.test(x.cle) && x.valeur && !/^\d{4}-\d\d-\d\d/.test(x.valeur)).map((x) => `${x.cle} n’est pas une date AAAA-MM-JJ : ${x.valeur}`),
+      ...(statut && !statut.valeur ? [{ genre: 'statut' as const, cle: statut.cle, probleme: `${statut.cle} vide` }] : []),
+      ...(type === 'projet' && valeur(n, 'echeance') && valeur(n, 'echeance') < auj && !estFini(valeur(n, 'statut_projet')) ? [{ genre: 'retard' as const, cle: 'echeance', probleme: 'échéance dépassée' }] : []),
+      ...c.filter((x) => /^(created|updated|date|echeance|dernier_echange|prochaine_action)$/.test(x.cle) && x.valeur && !/^\d{4}-\d\d-\d\d/.test(x.valeur)).map((x) => ({ genre: 'date' as const, cle: x.cle, probleme: `${x.cle} n’est pas une date AAAA-MM-JJ : ${x.valeur}` })),
     ];
-    return [...casses, ...p].map((probleme) => ({ chemin: n.chemin, probleme }));
+    return [...casses, ...p].map((x) => ({ chemin: n.chemin, ...x }));
   });
 }
 /** Notes à fournir et consigne exacte d'une action ; null s'il n'y a rien à faire. */

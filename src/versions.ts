@@ -5,7 +5,7 @@ import { nomDe } from './coeur/chemins.ts';
 import { finDeLigne, titrer } from './coeur/md.ts';
 import { empreinte, versOctets, versTexte } from './coeur/octets.ts';
 import { assembler, grouper, JOURS_GARDES, memePeriode, type Locale, type Nommee, type Passe, type Suite, type Version } from './coeur/versions.ts';
-import { dater, memeNom, nomNote } from './coffre.ts';
+import { dater, memeNom, nomEcrit } from './coffre.ts';
 import { direErreur, ecrireJson, ecrireNote, fichiers, lireJson, notes, ouvert, supprimer, surDeplacement, surEcriture, synchro } from './etat.ts';
 import { pf } from './plateforme/index.ts';
 import { reglages } from './reglages.ts';
@@ -162,7 +162,7 @@ export async function restaurerVersion(chemin: string, texte: string): Promise<(
 /** Texte d'une version, prêt à redevenir celui de la note : titre et fins de ligne d'aujourd'hui. */
 export function remettre(v: Version, texte: string, chemin: string): string {
   const ici = notes.value.get(chemin)?.texte ?? '';
-  const t = memeNom(chemin)(nomDe(v.chemin)) ? texte : titrer(texte, memeNom(v.chemin), nomNote(notes.value.get(chemin)!), false);
+  const t = memeNom(chemin)(nomDe(v.chemin)) ? texte : titrer(texte, memeNom(v.chemin), nomEcrit(notes.value.get(chemin)!), false);
   const unix = t.replace(/\r\n/g, '\n');
   return dater(!/\n/.test(ici) ? t : finDeLigne(ici) === '\r\n' ? unix.replace(/\n/g, '\r\n') : unix);
 }

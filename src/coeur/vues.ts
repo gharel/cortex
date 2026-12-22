@@ -1,5 +1,6 @@
 // Vues : les notes d'un même type, en tableau, kanban, calendrier ou galerie.
 import type { Note } from './md.ts';
+import { estFini } from './teintes.ts';
 
 export type Affichage = 'tableau' | 'kanban' | 'calendrier' | 'galerie';
 export interface Vue {
@@ -24,7 +25,7 @@ export interface Choix {
   /** Montrer aussi les tâches datées dans le calendrier. */
   taches: boolean;
 }
-export const CHOIX_VUE: Choix = { affichage: 'tableau', statut: '', client: '', tri: 'jour', sens: 1, taches: false };
+export const CHOIX_VUE: Choix = { affichage: 'tableau', statut: '', client: '', tri: 'jour', sens: 1, taches: true };
 export const VUES: Vue[] = [
   { id: 'projets', nom: 'Projets', type: 'projet', colonnes: ['statut_projet', 'client', 'echeance', 'livrables'], statut: 'statut_projet', jour: 'echeance' },
   { id: 'clients', nom: 'Clients', type: 'client', colonnes: ['statut_client', 'parent', 'secteur', 'dernier_echange', 'prochaine_action', 'responsable'], statut: 'statut_client', jour: 'prochaine_action' },
@@ -75,14 +76,15 @@ const NOUVEAU: Record<string, string> = { projet: 'Nouveau projet', client: 'Nou
 export const nouveauType = (type: string): string => NOUVEAU[type] ?? 'Nouvelle note';
 
 export const valeur = (n: Pick<Note, 'proprietes'>, cle: string): string => n.proprietes.find(([k]) => k === cle)?.[1] ?? '';
-/** Notes d'une vue, filtrées puis triées ; une valeur vide passe toujours en dernier. */
+/** Notes d'une vue, filtrées puis triées ; une valeur vide passe toujours en dernier, et par date, ce qui est terminé aussi. */
 export function trier<T extends Note>(notes: Iterable<T>, v: Vue, c: Choix, nom: (n: T) => string): T[] {
   const cle = c.tri === 'jour' ? v.jour || 'nom' : c.tri;
+  const fini = (n: T) => (c.tri === 'jour' && v.statut && estFini(valeur(n, v.statut)) ? 1 : 0);
   const lire = (n: T) => (cle === 'nom' ? nom(n) : valeur(n, cle));
   return [...notes]
     .filter((n) => valeur(n, 'type') === v.type && (!c.statut || valeur(n, v.statut) === c.statut) && (!c.client || valeur(n, 'client') === c.client))
     .sort((a, b) => {
       const [x, y] = [lire(a), lire(b)];
-      return (x ? 0 : 1) - (y ? 0 : 1) || c.sens * x.localeCompare(y, 'fr', { numeric: true }) || nom(a).localeCompare(nom(b), 'fr', { numeric: true });
+      return fini(a) - fini(b) || (x ? 0 : 1) - (y ? 0 : 1) || c.sens * x.localeCompare(y, 'fr', { numeric: true }) || nom(a).localeCompare(nom(b), 'fr', { numeric: true });
     });
 }

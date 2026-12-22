@@ -65,8 +65,8 @@ describe('vues', () => {
   it('filtre, trie, et met les dates vides en dernier', () => {
     const n = [['A', 'todo', ''], ['B', 'todo', '2027-01-02'], ['C', 'done', '2027-01-01'], ['D', 'todo', '2026-12-30']].map(([nom, s, e]) => analyser(`${nom}.md`, `---\ntype: projet\nstatut_projet: ${s}\necheance: ${e}\n---\n`));
     const noms = (c: object) => trier(n, VUES[0]!, { ...CHOIX_VUE, ...c }, (x) => x.titre).map((x) => x.titre).join('');
-    expect(noms({})).toBe('DCBA');
-    expect(noms({ sens: -1 })).toBe('BCDA');
+    expect(noms({})).toBe('DBAC');
+    expect(noms({ sens: -1 })).toBe('BDAC');
     expect(noms({ statut: 'todo', tri: 'nom' })).toBe('ABD');
   });
 });

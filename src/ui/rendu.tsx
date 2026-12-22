@@ -87,7 +87,7 @@ export function Rendu({ texte, taches, cocher, creer, decalage = 0 }: { texte: s
   // Les liens dépendent aussi des notes et des fichiers présents.
   const html = useMemo(() => {
     const { debut } = enTete(texte);
-    return md.render(texte.replace(/^﻿/, '').split(/\r?\n/).slice(debut).join('\n'), { debut: debut + decalage });
+    return md.render(texte.replace(/^﻿/, '').split(/\r?\n/).slice(debut).map((l) => l.replace(/^(\s*>\s*)\[!\w+\][+-]?\s*/, '$1')).join('\n'), { debut: debut + decalage });
   }, [texte, decalage, chemins.value, fichiers.value]);
   useLayoutEffect(() => {
     const zone = r.current!;

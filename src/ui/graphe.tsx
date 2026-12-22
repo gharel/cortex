@@ -203,8 +203,8 @@ export function Graphe({ choisie: foyer }: { choisie: string | undefined }) {
   const lignes = (c: string) => deuxLignes(nomDeChemin(c), etroit ? 15 : 22);
   const nommees = useMemo(() => {
     const pris: [number, number, number, number][] = [];
-    /** Écart vertical du nom : dessous, ou dessus quand la place est prise. */
-    const r = new Map<string, number>();
+    /** Place du nom : dessous, ou dessus quand la place est prise ; jamais hors du cadre de départ. */
+    const r = new Map<string, [number, number]>();
     const points = g.noms.map((c, i) => ({ i, x: g.p[i]!.x, y: g.p[i]!.y, r: rayon(c) }));
     const poids = (c: string) => (c === foyer ? 1e6 : (g.degre.get(c) ?? 0));
     const l = g.noms.map((_, k) => k).filter((i) => !foyer || voisines.has(g.noms[i]!)).sort((a, b) => poids(g.noms[b]!) - poids(g.noms[a]!));
@@ -212,14 +212,15 @@ export function Graphe({ choisie: foyer }: { choisie: string | undefined }) {
       const c = g.noms[i]!;
       const t = lignes(c);
       const demi = ((Math.max(...t.map((x) => x.length)) * 7.4 + 8) * u) / 2;
-      const x = g.p[i]!.x;
+      const x = Math.max(g.vue.x + demi, Math.min(g.vue.x + g.vue.l - demi, g.p[i]!.x));
       const haut = (4 + 15 * t.length) * u;
       for (const y of [g.p[i]!.y + rayon(c), g.p[i]!.y - rayon(c) - haut - 3 * u]) {
         const b: [number, number, number, number] = [x - demi, y, x + demi, y + haut];
+        if (b[1] < g.vue.y || b[3] > g.vue.y + g.vue.h) continue;
         if (pris.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) continue;
         if (r.size >= (etroit ? 1 : 6) && !foyer && points.some((q) => q.i !== i && q.x + q.r > b[0] && q.x - q.r < b[2] && q.y + q.r > b[1] && q.y - q.r < b[3])) continue;
         pris.push(b);
-        r.set(c, y + 14 * u);
+        r.set(c, [x, y + 14 * u]);
         break;
       }
     }
@@ -265,7 +266,7 @@ export function Graphe({ choisie: foyer }: { choisie: string | undefined }) {
                 </g>
               );
             })}
-            {g.noms.map((c, i) => nommees.has(c) && <text key={c} aria-hidden="true" y={nommees.get(c)} font-size={13 * u} stroke-width={4 * u}>{lignes(c).map((t, k) => <tspan key={k} x={g.p[i]!.x} dy={k ? 15 * u : 0}>{t}</tspan>)}</text>)}
+            {g.noms.map((c) => nommees.has(c) && <text key={c} aria-hidden="true" y={nommees.get(c)![1]} font-size={13 * u} stroke-width={4 * u}>{lignes(c).map((t, k) => <tspan key={k} x={nommees.get(c)![0]} dy={k ? 15 * u : 0}>{t}</tspan>)}</text>)}
           </svg>
           <div class="zoom">
             <button type="button" class="ui-btn ui-btn--outline ui-btn--icon" aria-label="Agrandir" onClick={() => zoomer(0.7)}><Icone nom="plus" /></button>

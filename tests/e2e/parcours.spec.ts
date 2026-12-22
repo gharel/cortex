@@ -184,7 +184,7 @@ test('une tâche sans date reste visible, se reporte, se modifie et se supprime 
   await page.getByLabel('Nouvelle tâche').fill('Acheter des vis');
   await page.getByRole('button', { name: 'Sans date', exact: true }).click();
   await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
-  await expect(page.locator('#avis')).toContainText('Tâche ajoutée, sans date, dans « 2026-12-16 ».');
+  await expect(page.locator('#avis')).toContainText('Tâche ajoutée, sans date, dans « Mercredi 16 décembre ».');
   const sansDate = page.locator('.groupe', { has: page.getByRole('heading', { name: /Sans date/ }) });
   await expect(sansDate).not.toContainText('Acheter des vis');
   await sansDate.getByRole('button', { name: /Sans date/ }).click();

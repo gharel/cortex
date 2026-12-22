@@ -18,8 +18,8 @@ export const Jeton = ({ type }: { type: string }) => <span class="jeton"><Icone 
 export const Ronds = () => <svg class="ronds" viewBox="0 0 800 180" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><circle cx="720" cy="26" r="92" /><circle cx="596" cy="128" r="34" /><circle cx="540" cy="52" r="12" /><circle cx="486" cy="150" r="20" /><circle cx="764" cy="168" r="30" /></svg>;
 
 // ---------- Navigation ----------
-export type Ecran = 'bienvenue' | 'synchro' | 'versions' | 'jour' | 'notes' | 'capture' | 'assistant' | 'graphe' | 'reglages' | 'vue' | 'etiquette' | 'corbeille' | 'menu';
-const ECRANS: Ecran[] = ['bienvenue', 'synchro', 'jour', 'notes', 'capture', 'assistant', 'graphe', 'reglages', 'vue', 'etiquette', 'corbeille', 'menu'];
+export type Ecran = 'bienvenue' | 'synchro' | 'versions' | 'jour' | 'notes' | 'capture' | 'assistant' | 'graphe' | 'reglages' | 'vue' | 'etiquette' | 'corbeille' | 'controle' | 'liste' | 'menu';
+const ECRANS: Ecran[] = ['bienvenue', 'synchro', 'jour', 'notes', 'capture', 'assistant', 'graphe', 'reglages', 'vue', 'etiquette', 'corbeille', 'controle', 'liste', 'menu'];
 const decoder = (t: string): string => {
   try {
     return decodeURIComponent(t);
@@ -187,6 +187,11 @@ export const dateLisible = (j: string): string => {
   if (n === 1) return 'demain';
   if (n === -1) return 'hier';
   return d.toLocaleDateString('fr-FR', { ...(Math.abs(n) < 7 && { weekday: 'long' }), day: 'numeric', month: 'long', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }).replace(/(^|\s)1 (?=\p{L})/u, '$11er ');
+};
+/** « 30 nov. », avec l'année si ce n'est pas la nôtre : pour une case étroite. */
+export const dateCourte = (j: string): string => {
+  const d = new Date(`${j}T12:00:00`);
+  return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }).replace(/^1 /, '1er ');
 };
 /** « hier », « le 1 décembre » : pour une phrase. */
 export const leJour = (j: string): string => {

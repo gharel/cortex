@@ -162,9 +162,10 @@ test('calendrier : tâches montrées, date donnée depuis « Sans date »', asyn
   const g = await preparer(page, context, { ...COFFRE_BASE, '30 PROJECTS/Sans.md': '---\ntype: projet\nstatut_projet: todo\necheance:\n---\n# Sans\n' });
   await aller(page, 'vue/projets');
   await page.getByRole('button', { name: 'Calendrier', exact: true }).click();
-  await expect(page.locator('.cal .tc')).toHaveCount(0);
-  await page.getByLabel('Montrer les tâches').check();
+  // Montrées d'office, masquées à la demande.
   await expect(page.locator('.cal .tc', { hasText: 'Commander les lames' })).toBeVisible();
+  await page.getByLabel('Montrer les tâches').uncheck();
+  await expect(page.locator('.cal .tc')).toHaveCount(0);
   await page.getByRole('region', { name: 'Sans date' }).getByLabel('Échéance, Sans').fill('2026-12-22');
   await expect(page.locator('.cal').getByRole('button', { name: 'Sans', exact: true })).toBeVisible();
   await synchroniser(page);
@@ -188,9 +189,9 @@ test('graphe : la légende et le dossier filtrent', async ({ page, context }) =>
 test('assistant sans IA : pas de liste d’automatisations, un seul chemin pour en régler une', async ({ page, context }) => {
   await preparer(page, context);
   await aller(page, 'assistant');
-  await expect(page.getByText('Il lui faut une IA.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Ajouter', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Régler une IA' }).click();
+  await expect(page.getByRole('heading', { name: 'Automatisations' })).toHaveCount(0);
+  await expect(page.locator('main .ui-card')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Ajouter une clé' }).click();
   await expect(page).toHaveURL(/reglages\/ia/);
 });
 
@@ -227,7 +228,7 @@ test('Aujourd’hui : le bandeau compte les tâches, la semaine montre celles du
   await page.getByRole('checkbox', { name: 'Terminer : Relire' }).click();
   await expect(bandeau).toContainText('Une tâche t’attend');
   await expect(bandeau).toContainText('2 faites sur 3');
-  const semaine = page.getByRole('group', { name: 'Cette semaine' });
+  const semaine = page.getByRole('group', { name: 'Jours à venir' });
   await semaine.getByRole('button', { name: 'vendredi 18 décembre, 1 tâche' }).click();
   await expect(page.getByRole('checkbox')).toHaveCount(1);
   await expect(page.getByRole('checkbox', { name: 'Terminer : Envoyer' })).toBeVisible();
@@ -235,6 +236,12 @@ test('Aujourd’hui : le bandeau compte les tâches, la semaine montre celles du
   await expect(page.getByText('Rien de prévu ce jour-là.')).toBeVisible();
   await page.getByRole('button', { name: 'Toutes les tâches' }).click();
   await expect(page.getByRole('checkbox', { name: 'Terminer : Oubliée' })).toBeVisible();
+  // Ce qui est coché reste à portée, et se rouvre.
+  await page.getByRole('button', { name: /^Déjà faites/ }).click();
+  await page.getByRole('checkbox', { name: 'Rouvrir : Relire' }).click();
+  await expect(bandeau).toContainText('1 faite sur 3');
+  await page.getByRole('button', { name: 'Sept jours après' }).click();
+  await expect(semaine.getByRole('button', { name: 'mercredi 23 décembre, aucune tâche' })).toBeVisible();
 });
 
 test('la couleur suit le statut et le type de la note', async ({ page, context }) => {
@@ -242,7 +249,7 @@ test('la couleur suit le statut et le type de la note', async ({ page, context }
   await aller(page, `note/${encodeURIComponent(PHOTO)}`);
   await expect(page.locator('.couverture')).toHaveAttribute('data-t', 'projet');
   const statut = page.getByLabel('Statut, Atelier photo');
-  await expect(statut).toHaveAttribute('data-t', 'ressource');
+  await expect(statut).toHaveAttribute('data-t', 'afaire');
   await statut.selectOption('done');
   await expect(statut).toHaveAttribute('data-t', 'fini');
   await aller(page, 'note/AGENTS.md');

@@ -6,7 +6,7 @@ import { fusionner } from './coeur/fusion.ts';
 import { analyser, indexer, type Note, type Tache } from './coeur/md.ts';
 import { empreinte, versOctets, versTexte } from './coeur/octets.ts';
 import { dossiersCites } from './coeur/modeles.ts';
-import { cocher, jourLocal, modifierTache, type Saisie } from './coeur/taches.ts';
+import { cocher, jourLocal, modifierTache, saisieDe, type Saisie } from './coeur/taches.ts';
 import { pf } from './plateforme/index.ts';
 import { reglages } from './reglages.ts';
 import { valeur } from './coeur/vues.ts';
@@ -54,6 +54,9 @@ const surligner = (t: string, mots: Set<string>): Morceau[] => t.split(/([\p{L}\
 /** Texte lisible d'une note : ni balises de lien, ni champs de tâche, ni signes de mise en forme. */
 export const lisible = (corps: string): string =>
   corps.replace(/^# .*$/m, '').replace(/!\[\[[^\]\n]*\]\]|!\[[^\]\n]*\]\([^)\n]*\)|\[!\w+\][+-]?/g, '').replace(/\[\[(?:[^\]|\n]*\|)?([^\]\n]*)\]\]/g, '$1').replace(/\[[a-z]+:: *[^\]]*\]/g, '').replace(/^\s*(?:#{1,6}|>|[-*+](?: \[[ xX]\])?)\s+/gm, '').replace(/[*_`|]+|-{3,}/g, ' ').replace(/\s+/g, ' ').trim();
+/** Début d'une note, une idée par ligne : ni titres, ni tableau brut, ni lignes vides. */
+export const enLignes = (corps: string, max = 6): string =>
+  corps.split('\n').filter((l) => !/^\s*(#{1,6} |\|?[\s|:-]+$)/.test(l)).map((l) => lisible(/^\s*\|/.test(l) ? l.split('|').map((x) => x.trim()).filter(Boolean).join(', ') : l)).filter(Boolean).slice(0, max).join('\n');
 const MOTS_VIDES = new Set('avec avoir cette comme dans depuis elle elles encore entre etre faire fait leur leurs mais meme moins notre nous plus pour quand quel quelle sans selon sera sont sous tous tout toute toutes tres votre vers voir jour note notes completer'.split(' '));
 /** Note à relier peut-être : citée par son nom sans lien, sinon celle qui partage le plus de mots peu courants. */
 export function aRelier(n: NoteLue): { n: NoteLue; raison: string } | null {
@@ -163,11 +166,12 @@ export const aTrier = computed(() => {
     .sort((a, b) => a.titre.localeCompare(b.titre, 'fr', { numeric: true }));
 });
 const modifs = signal<string[]>([]);
+/** Date que porte une note : sa modification, sinon sa création. */
+export const dateDe = (n: NoteLue): string => valeur(n, 'updated') || valeur(n, 'created') || valeur(n, 'date');
 /** Modifiées sur cet appareil, puis selon la date qu'elles portent. */
 export const recentes = computed(() => {
   const ici = modifs.value.flatMap((c) => notes.value.get(c) ?? []);
-  const date = (n: NoteLue) => valeur(n, 'updated') || valeur(n, 'created') || valeur(n, 'date');
-  const autres = actives.value.filter((n) => date(n) && !ici.includes(n)).sort((a, b) => date(b).localeCompare(date(a)));
+  const autres = actives.value.filter((n) => dateDe(n) && !ici.includes(n)).sort((a, b) => dateDe(b).localeCompare(dateDe(a)));
   return [...ici.filter((n) => actives.value.includes(n)), ...autres].filter((n) => dossierDe(n.chemin) !== boite.value).slice(0, 8);
 });
 try {
@@ -351,6 +355,21 @@ export async function changerTache(chemin: string, t: Tache, s: Saisie | null): 
   if (texte === n.texte) return;
   const ecrit = await ecrireNote(chemin, texte, n.texte);
   dire(s ? 'Tâche modifiée.' : 'Tâche supprimée.', { action: { nom: 'Annuler', faire: () => void ecrireNote(chemin, n.texte, ecrit).catch(direErreur) } });
+}
+
+/** Donne le même jour à plusieurs tâches, avec un seul retour possible pour toutes. */
+export async function reporterTaches(l: { n: NoteLue; t: Tache }[], jour: string, annonce: string): Promise<void> {
+  const retours: [string, string, string][] = [];
+  try {
+    for (const chemin of new Set(l.map((x) => x.n.chemin))) {
+      const n = notes.value.get(chemin);
+      if (!n) continue;
+      const texte = l.filter((x) => x.n.chemin === chemin).reduce((s, { t }) => modifierTache(s, t, { ...saisieDe(t), echeance: jour, ...(!jour && { heure: '', repeter: '' }) }, jourLocal()), n.texte);
+      if (texte !== n.texte) retours.push([chemin, n.texte, await ecrireNote(chemin, texte, n.texte)]);
+    }
+  } finally {
+    if (retours.length) dire(annonce, { action: { nom: 'Annuler', faire: () => void Promise.all(retours.map(([c, avant, ecrit]) => ecrireNote(c, avant, ecrit))).catch(direErreur) } });
+  }
 }
 
 // ---------- JSON partagé entre appareils (.cortex) ----------

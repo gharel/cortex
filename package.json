@@ -1,6 +1,6 @@
 {
   "name": "cortex",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "description": "Cortex : notes Markdown et second cerveau, avec l’IA de son choix",
   "license": "MIT",

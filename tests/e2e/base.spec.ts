@@ -123,7 +123,7 @@ test('une note créée d’un modèle garde ses propriétés ; la note du jour s
   await page.keyboard.press('Enter');
   await enregistre(page);
   await page.keyboard.press('Control+j');
-  await expect(page.getByLabel('Titre de la note')).toHaveText('2026-12-16');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mercredi 16 décembre');
   await synchroniser(page);
   const f = g.fichiers();
   expect(f['30 PROJECTS/Escalier.md']).toMatch(/^---\ntype: projet\nstatut_projet: backlog\nclient: "\[\[Agence Lumio\]\]"\necheance:\nlivrables:\n {2}- Plan\n {2}- Devis\ncreated: 2026-12-16\n/);

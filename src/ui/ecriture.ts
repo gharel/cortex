@@ -154,7 +154,7 @@ class TableauW extends WidgetType {
     return o.source === this.source;
   }
   override get estimatedHeight(): number {
-    return this.t.cases.length * 38 + 40;
+    return this.t.cases.length * 38 + 8;
   }
   override ignoreEvent(): boolean {
     return true;

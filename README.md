@@ -11,9 +11,9 @@ Notes Markdown et second cerveau, avec l’IA de son choix. Sur Windows, sur le 
 - **Tes fichiers restent des fichiers.** Des `.md` dans des dossiers, lisibles par Obsidian ou n’importe quel éditeur.
 - **Capturer** du texte, une dictée, un dessin, une photo ou un lien, en deux gestes.
 - **Écrire** : la mise en forme apparaît pendant la frappe. « / » insère un titre, une tâche, un tableau ou une image, et le fichier reste du Markdown.
-- **Organiser** : propriétés à remplir, modèles, note du jour, et vues en tableau, kanban, calendrier ou galerie.
+- **Organiser** : propriétés à remplir, modèles, note du jour, et vues en tableau, kanban, calendrier ou galerie. Un contrôle du coffre relève liens cassés, retards et statuts vides.
 - **Relier** : liens `[[entre notes]]`, notes qui citent, étiquettes, graphe, recherche tolérante aux fautes, avec le passage trouvé.
-- **Tâches** datées ou non, récurrentes, reportées en deux gestes, au format du plugin Tasks d’Obsidian, avec rappels.
+- **Tâches** datées ou non, récurrentes, comprises en toutes lettres (« demain à 9 h »), reportées en un geste, au format du plugin Tasks d’Obsidian, avec rappels.
 - **Remonter le temps** : chaque note garde ses versions. Compare, reprends un passage ou restaure tout.
 - **Synchroniser** par un dépôt GitHub privé, réglé en trois étapes guidées. Deux passages différents sont fusionnés ; le même passage est gardé en double. Rien n’est écrasé.
 - **Assistant** au choix : Claude, OpenAI, ou un modèle local par LM Studio ou Unsloth. Il répond avec ses sources, reformule ou résume dans la note, et propose des changements que tu acceptes ou refuses. La conversation se suit d’une question à l’autre.

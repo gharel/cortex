@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { dossierDe } from '../coeur/chemins.ts';
-import { noteDuJour, nomNote, vuesVisibles } from '../coffre.ts';
+import { estDuJour, noteDuJour, nomNote, vuesVisibles } from '../coffre.ts';
 import { boite, direErreur, lisible, notes, recentes, trouver, viser, type Morceau, type NoteLue } from '../etat.ts';
 import { regler, reglages } from '../reglages.ts';
 import { aller, Icone, lisibleChemin, ouvrirNote, petit, type NomIcone } from './commun.tsx';
@@ -30,6 +30,9 @@ const actions = (): [string, NomIcone, () => void][] => [
   ['Créer une vue', 'sliders-horizontal', () => reglerVue()],
   ['Ouvrir le graphe', 'waypoints', () => aller('graphe')],
   ['Changer de thème', 'contrast', changerTheme],
+  ['Toutes les notes', 'list', () => aller('liste')],
+  ['Vérifier le coffre', 'list-checks', () => aller('controle')],
+  ['Ajouter une tâche', 'list-todo', () => aller('capture/tache')],
   ['Ouvrir la corbeille', 'trash-2', () => aller('corbeille')],
   ['Régler l’IA', 'key-round', () => aller('reglages/ia')],
 ];
@@ -52,7 +55,7 @@ function Fenetre() {
     const mot = plat(t);
     const enNote = (n: NoteLue): Ligne => ({ cle: n.chemin, icone: 'file-text', titre: [{ t: nomNote(n), oui: false }], sous: [{ t: lisibleChemin(dossierDe(n.chemin)), oui: false }], faire: () => ouvrirNote(n.chemin) });
     const x = t ? trouver(t, MAX) : null;
-    const l = x ? x.liste.map((y): Ligne => ({ ...enNote(y.n), titre: y.titre, ...(y.extrait.length && { sous: y.extrait }) })) : (recentes.value.length ? recentes.value : [...notes.value.values()]).slice(0, 6).map(enNote);
+    const l = x ? x.liste.map((y): Ligne => ({ ...enNote(y.n), ...(!estDuJour(y.n.chemin) && { titre: y.titre }), ...(y.extrait.length && { sous: y.extrait }) })) : (recentes.value.length ? recentes.value : [...notes.value.values()]).slice(0, 6).map(enNote);
     const a = actions().filter(([nom]) => plat(nom).includes(mot)).map(([nom, icone, faire]): Ligne => ({ cle: nom, icone, titre: [{ t: nom, oui: false }], faire }));
     const neuve: Ligne[] = t ? [{ cle: '+', icone: 'plus', titre: [{ t: `Créer « ${t} »`, oui: false }], faire: () => void creerEtOuvrir(t, boite.value) }] : [];
     return { groupes: [[t ? 'Notes' : 'Notes récentes', l], ['Actions', a], ['Nouvelle note', neuve]].filter(([, y]) => y!.length) as [string, Ligne[]][], reste: x ? x.total - x.liste.length : 0 };

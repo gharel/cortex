@@ -3,7 +3,6 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { propositions } from '../assistant.ts';
 import { voix } from '../capture.ts';
-import { nomDe } from '../coeur/chemins.ts';
 import { gardeOnglet, jetees, nomDeChemin, onglets, vues } from '../coffre.ts';
 import { avis, direErreur, lancerSynchro, notes, ouvert, pret, relire, synchro } from '../etat.ts';
 import { installerMajWindows, majWindows, portable } from '../maj-windows.ts';
@@ -14,17 +13,18 @@ import { ActiverSynchro } from './activer-synchro.tsx';
 import { Bienvenue, neuf } from './bienvenue.tsx';
 import { Capture } from './capture.tsx';
 import { aller, Bic, heureLisible, Icone, Menu, ouvrirNote, petit, replacer, route, touche, type Ecran, type NomIcone } from './commun.tsx';
+import { Controle } from './controle.tsx';
 import { Corbeille, MenuTelephone } from './divers.tsx';
 import { Graphe } from './graphe.tsx';
 import { Jour } from './jour.tsx';
-import { Arbre, Etiquette, Notes, NouvelleNote, proposerNouvelle } from './notes.tsx';
+import { Arbre, Etiquette, Liste, Notes, NouvelleNote, proposerNouvelle, Reperes } from './notes.tsx';
 import { Apercu, basculerPalette, ouvrirJour, ouvrirPalette, Palette } from './palette.tsx';
 import { Reglages } from './reglages.tsx';
 import { BoutonTheme } from './theme.tsx';
 import { NommerVersion, Versions } from './versions.tsx';
 import { ReglerVue, Vue } from './vues.tsx';
 
-const NOMS: Record<Ecran, string> = { bienvenue: 'Bienvenue', synchro: 'Activer la synchro', versions: 'Versions', jour: 'Aujourd’hui', notes: 'Notes', capture: 'Capturer', assistant: 'Assistant', graphe: 'Graphe', reglages: 'Réglages', vue: 'Vue', etiquette: 'Étiquette', corbeille: 'Corbeille', menu: 'Menu' };
+const NOMS: Record<Ecran, string> = { bienvenue: 'Bienvenue', synchro: 'Activer la synchro', versions: 'Versions', jour: 'Aujourd’hui', notes: 'Notes', capture: 'Capturer', assistant: 'Assistant', graphe: 'Graphe', reglages: 'Réglages', vue: 'Vue', etiquette: 'Étiquette', corbeille: 'Corbeille', controle: 'Vérifier le coffre', liste: 'Toutes les notes', menu: 'Menu' };
 const COTE: [Ecran, NomIcone][] = [['jour', 'calendar-check'], ['notes', 'file-text'], ['capture', 'plus'], ['assistant', 'sparkles'], ['graphe', 'waypoints']];
 const BAS: [Ecran, NomIcone][] = [['jour', 'calendar-check'], ['notes', 'file-text'], ['capture', 'plus'], ['assistant', 'sparkles'], ['menu', 'menu']];
 
@@ -69,7 +69,7 @@ const El = ({ id, icone, children }: { id: Ecran; icone: NomIcone; children?: Co
 };
 function Bas() {
   const { ecran, chemin, mode } = route.value;
-  const ici: Ecran = ['vue', 'etiquette', 'versions'].includes(ecran) ? 'notes' : ['graphe', 'reglages', 'corbeille', 'synchro'].includes(ecran) ? 'menu' : ecran === 'bienvenue' ? 'jour' : ecran;
+  const ici: Ecran = ['vue', 'etiquette', 'liste', 'versions'].includes(ecran) ? 'notes' : ['graphe', 'reglages', 'corbeille', 'controle', 'synchro'].includes(ecran) ? 'menu' : ecran === 'bienvenue' ? 'jour' : ecran;
   // Appuyer sur l'écran déjà ouvert revient à son début.
   const ouvrir = (id: Ecran) => (ecran === id && !chemin && !mode ? scrollTo({ top: 0, behavior: 'smooth' }) : aller(id));
   return <nav class="bas" aria-label="Écrans">{BAS.map(([id, icone]) => <button type="button" key={id} onClick={() => ouvrir(id)} {...(ici === id && { 'aria-current': 'page' as const })}><Icone nom={icone} /><span>{NOMS[id]}</span>{id === 'assistant' && <Pastille />}</button>)}</nav>;
@@ -80,8 +80,9 @@ function Cote() {
       <div class="ui-appbar"><Marque /><div class="ui-appbar__actions"><BoutonTheme /><LienPerso /></div></div>
       <button type="button" class="chercher" onClick={ouvrirPalette}><Icone nom="search" />Chercher ou agir <kbd>{touche('K')}</kbd></button>
       <nav class="nav" aria-label="Écrans">{COTE.map(([id, icone]) => <El key={id} id={id} icone={icone}>{id === 'assistant' && <Pastille />}</El>)}</nav>
+      <Reperes />
       <div class="defile"><Arbre /></div>
-      <div class="pied"><El id="corbeille" icone="trash-2">{jetees.value.length > 0 && <span class="att">{jetees.value.length}</span>}</El><El id="reglages" icone="settings" /><EtatSynchro /></div>
+      <div class="pied"><El id="controle" icone="list-checks" /><El id="corbeille" icone="trash-2">{jetees.value.length > 0 && <span class="att">{jetees.value.length}</span>}</El><El id="reglages" icone="settings" /><EtatSynchro /></div>
     </aside>
   );
 }
@@ -156,6 +157,8 @@ const ecranDe = () => {
     case 'vue': return <Vue key={mode} id={mode} />;
     case 'etiquette': return <Etiquette nom={mode ?? ''} />;
     case 'corbeille': return <Corbeille />;
+    case 'liste': return <Liste />;
+    case 'controle': return <Controle />;
     case 'menu': return <MenuTelephone />;
     case 'reglages': return <Reglages />;
   }
@@ -189,7 +192,7 @@ export function App() {
   const presente = Boolean(chemin && notes.value.has(chemin));
   useEffect(() => void (presente && gardeOnglet(chemin!)), [chemin, presente]);
   useEffect(() => {
-    const nom = chemin ? nomDe(chemin) : ecran === 'vue' ? (vues.value.find((v) => v.id === mode)?.nom ?? NOMS.vue) : ecran === 'etiquette' ? `#${mode}` : NOMS[ecran];
+    const nom = chemin ? nomDeChemin(chemin) : ecran === 'vue' ? (vues.value.find((v) => v.id === mode)?.nom ?? NOMS.vue) : ecran === 'etiquette' ? `#${mode}` : NOMS[ecran];
     document.title = `${nom} · Cortex`;
   }, [route.value, vues.value]);
   const ferme = pf.genre === 'windows' && ouvert.value === null;

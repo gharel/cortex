@@ -4,10 +4,10 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { dossierDe, joindre, nomDe, nomFichier } from '../coeur/chemins.ts';
 import { nomValeur } from '../coeur/proprietes.ts';
 import { teinteStatut, teinteType } from '../coeur/teintes.ts';
-import { valeur } from '../coeur/vues.ts';
-import { creerDepuis, dossierPour, favoris, modeleDe, modeles, nomDeChemin, nomNote, vuesVisibles, type Modele } from '../coffre.ts';
-import { boite, direErreur, dire, dossierModeles, dossiers, DOSSIERS_NEUFS, estModele, lisible, notes, recentes, viserMedia, type NoteLue } from '../etat.ts';
-import { aller, Bic, dateLisible, Dialogue, Icone, ICONE_TYPE, Jeton, lisibleChemin, Media, ouvrirNote, petit, route, suivre, touche, type NomIcone } from './commun.tsx';
+import { plurielType, valeur } from '../coeur/vues.ts';
+import { creerDepuis, dossierPour, favoris, modeleDe, modeles, nomDeChemin, nomNote, nomTri, vuesVisibles, type Modele } from '../coffre.ts';
+import { boite, dateDe, direErreur, dire, dossierModeles, dossiers, DOSSIERS_NEUFS, enLignes, estModele, notes, recentes, viserMedia, type NoteLue } from '../etat.ts';
+import { aller, Bic, dateCourte, dateLisible, Dialogue, Icone, ICONE_TYPE, Jeton, LienNote, lisibleChemin, Media, ouvrirNote, petit, route, suivre, touche, type NomIcone } from './commun.tsx';
 import { aEcrire } from './edition.ts';
 import { propsOuvertes, Volets } from './note.tsx';
 import { useMorceaux } from './morceaux.tsx';
@@ -100,6 +100,7 @@ export function deplier(dossier: string): void {
   for (let d = dossier; d; d = dossierDe(d)) m.set(d, true);
   plis.value = m;
 }
+const DATE = /^\d{4}-\d\d-\d\d$/;
 const actuelle = (oui: boolean) => oui && { 'aria-current': 'page' as const };
 
 function LigneNote({ chemin, p = 0, icone }: { chemin: string; p?: number; icone?: NomIcone }) {
@@ -117,6 +118,19 @@ function Feuilles({ d, p }: { d: Noeud; p: number }) {
   const i = l.findIndex((n) => n.chemin === route.value.chemin);
   const [vues, suite] = useMorceaux(l, Math.max(60, i + 20), d.chemin);
   return <>{vues.map((n) => <LigneNote key={n.chemin} chemin={n.chemin} p={p} />)}{suite}</>;
+}
+/** Vues et favoris : hors de la partie qui défile, une note ouverte au fond d'un dossier ne les chasse plus. */
+export function Reperes() {
+  const { ecran, mode } = route.value;
+  const f = favoris.value.filter((c) => notes.value.has(c));
+  return (
+    <div class="reperes">
+      <nav class="nav" aria-label="Vues"><h2>Vues<Bic nom="Nouvelle vue" icone="plus" faire={() => reglerVue()} /></h2>
+        {vuesVisibles.value.map((v) => <button type="button" class="el" data-t={teinteType(v.type)} key={v.id} onClick={() => aller(`vue/${encodeURIComponent(v.id)}`)} {...actuelle(ecran === 'vue' && mode === v.id)}><Icone nom="table" /><span>{v.nom}</span></button>)}
+        {notes.value.size > 0 && <button type="button" class="el" onClick={() => aller('liste')} {...actuelle(ecran === 'liste')}><Icone nom="list" /><span>Toutes les notes</span></button>}</nav>
+      {f.length > 0 && <nav class="nav" aria-label="Favoris"><h2>Favoris</h2>{f.map((c) => <LigneNote key={c} chemin={c} icone="star" />)}</nav>}
+    </div>
+  );
 }
 export function Arbre() {
   const { chemin, ecran, mode } = route.value;
@@ -143,11 +157,8 @@ export function Arbre() {
     for (const n of notes.value.values()) if (!estModele(n.chemin)) for (const t of new Set(n.etiquettes)) m.set(t, (m.get(t) ?? 0) + 1);
     return [...m].sort((a, b) => b[1] - a[1] || parNom(a[0], b[0])).slice(0, 24);
   }, [notes.value]);
-  const f = favoris.value.filter((c) => notes.value.has(c));
   return (
     <>
-      {f.length > 0 && <nav class="nav" aria-label="Favoris"><h2>Favoris</h2>{f.map((c) => <LigneNote key={c} chemin={c} icone="star" />)}</nav>}
-      <nav class="nav" aria-label="Vues"><h2>Vues<Bic nom="Nouvelle vue" icone="plus" faire={() => reglerVue()} /></h2>{vuesVisibles.value.map((v) => <button type="button" class="el" data-t={teinteType(v.type)} key={v.id} onClick={() => aller(`vue/${encodeURIComponent(v.id)}`)} {...actuelle(ecran === 'vue' && mode === v.id)}><Icone nom="table" /><span>{v.nom}</span></button>)}</nav>
       <nav class="nav" aria-label="Dossiers"><h2>Dossiers{!petit.value && <Bic nom={`Nouvelle note (${touche('N')})`} icone="plus" faire={() => proposerNouvelle()} />}</h2>
         {[...racine.enfants.values()].sort((a, b) => parNom(a.nom, b.nom)).map((d) => dossier(d, 0))}{feuilles(racine, 0)}
         {!notes.value.size && <p class="att creux">Aucune note pour l’instant.</p>}</nav>
@@ -162,13 +173,12 @@ export function CarteNote({ n }: { n: NoteLue }) {
   const cible = [...n.corps.matchAll(/!\[\[([^\]|#]+)|!\[[^\]]*\]\((?![a-z]+:)([^)\s]+)\)/gi)].map((m) => viserMedia((m[1] ?? m[2]!).trim())).find((c) => c && IMAGE.test(c));
   const etat = valeur(n, 'statut_projet') || valeur(n, 'statut_client');
   const jour = valeur(n, 'echeance') || valeur(n, 'prochaine_action');
-  const infos = [etat && nomValeur(etat), /^\d{4}-\d\d-\d\d$/.test(jour) && dateLisible(jour)].filter(Boolean).join(', ');
   const type = valeur(n, 'type');
-  const corps = lisible(n.corps.replace(/^#{1,6} .*$/gm, '')).trim();
+  const corps = enLignes(n.corps);
   return (
     <button type="button" class="carte-note" data-lien={n.chemin} onClick={(e) => suivre(e, n.chemin)}>
-      <span class={`visuel${cible ? ` image${/\.svg$/i.test(cible) ? ' dessin' : ''}` : ''}`} data-t={etat ? teinteStatut(etat) : teinteType(type)} aria-hidden="true">{cible ? <Media chemin={cible} /> : <><Jeton type={type} /><span>{corps.slice(0, 200) || 'Note vide'}</span></>}</span>
-      <span class="pied-carte"><strong>{nomNote(n)}</strong><span class="att">{infos || lisibleChemin(dossierDe(n.chemin)) || 'Racine du coffre'}</span></span>
+      <span class={`visuel${cible ? ` image${/\.svg$/i.test(cible) ? ' dessin' : ''}` : ''}`} data-t={teinteType(type)} aria-hidden="true">{cible ? <Media chemin={cible} /> : <><Jeton type={type} /><span class="lignes">{corps.slice(0, 240) || 'Note vide'}</span></>}</span>
+      <span class="pied-carte"><strong>{nomNote(n)}</strong>{etat || DATE.test(jour) ? <span class="rang">{etat && <span class="puce fixe" data-t={teinteStatut(etat)}>{nomValeur(etat)}</span>}{DATE.test(jour) && <span class="att phrase">{dateLisible(jour)}</span>}</span> : <span class="att">{lisibleChemin(dossierDe(n.chemin)) || 'Racine du coffre'}</span>}</span>
     </button>
   );
 }
@@ -176,6 +186,7 @@ export function CarteNote({ n }: { n: NoteLue }) {
 // ---------- Écrans ----------
 export const Retour = () => (petit.value ? <button type="button" class="ui-btn ui-btn--ghost ui-btn--sm retour" onClick={() => aller('notes')}><Icone nom="arrow-left" />Notes</button> : null);
 
+const Reprendre = () => <div class="rang entre"><h2>Reprendre</h2><button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => aller('liste')}>Voir toutes les notes</button></div>;
 export function Notes() {
   if (route.value.chemin) return <Volets chemin={route.value.chemin} />;
   const tete = <div class="rang entre"><h1>Notes</h1><button type="button" class="ui-btn ui-btn--outline" title={touche('N')} onClick={() => proposerNouvelle({ dossier: boite.value })}><Icone nom="plus" />Nouvelle</button></div>;
@@ -183,21 +194,69 @@ export function Notes() {
     return (
       <div class="scene"><section class="ecran">
         {tete}
-        {recentes.value.length > 0 && <div class="pile"><h2>Reprendre</h2><div class="reprendre">{recentes.value.map((n) => <CarteNote key={n.chemin} n={n} />)}</div></div>}
-        <div class="arbre-tel"><Arbre /></div>
+        {recentes.value.length > 0 && <div class="pile"><Reprendre /><div class="reprendre">{recentes.value.map((n) => <CarteNote key={n.chemin} n={n} />)}</div></div>}
+        <div class="arbre-tel"><Reperes /><Arbre /></div>
       </section></div>
     );
   return (
     <div class="scene"><section class="ecran">
       {tete}
-      {recentes.value.length > 0 ? <div class="pile"><h2>Reprendre</h2><div class="galerie">{recentes.value.map((n) => <CarteNote key={n.chemin} n={n} />)}</div></div>
+      {recentes.value.length > 0 ? <div class="pile"><Reprendre /><div class="galerie">{recentes.value.map((n) => <CarteNote key={n.chemin} n={n} />)}</div></div>
         : <p class="vide">Tes notes récentes s’affichent ici. Crée la première, ou pars d’un modèle.</p>}
       <div class="pile"><h2>Partir d’un modèle</h2><div class="rang">{modeles.value.map((m) => <button type="button" class="ui-btn ui-btn--outline" data-t={teinteType(m.type)} key={m.nom} onClick={() => proposerNouvelle({ type: m.nom, dossier: m.type ? dossierPour(m.type) : boite.value })}><Icone nom={ICONE_TYPE[m.type] ?? 'file-text'} />{m.nom}</button>)}</div></div>
     </section></div>
   );
 }
+/** Filtres gardés tant que l'application est ouverte : revenir d'une note retrouve la même liste. */
+const tri = signal({ type: '', dossier: '', etiquette: '', ordre: 'date' });
+export function Liste() {
+  const c = tri.value;
+  const poser = (x: Partial<typeof c>) => void (tri.value = { ...c, ...x });
+  const toutes = useMemo(() => [...notes.value.values()].filter((n) => !estModele(n.chemin)), [notes.value]);
+  const compter = (f: (n: NoteLue) => string[]) => {
+    const m = new Map<string, number>();
+    for (const n of toutes) for (const x of new Set(f(n))) if (x) m.set(x, (m.get(x) ?? 0) + 1);
+    return [...m].sort((a, b) => parNom(a[0], b[0]));
+  };
+  // Un dossier compte aussi ce que contiennent ses sous-dossiers.
+  const parents = (n: NoteLue) => { const l: string[] = []; for (let d = dossierDe(n.chemin); d; d = dossierDe(d)) l.push(d); return l; };
+  const [types, places, marques] = useMemo(() => [compter((n) => [valeur(n, 'type')]), compter(parents), compter((n) => n.etiquettes)] as const, [toutes]);
+  const l = toutes.filter((n) => (!c.type || valeur(n, 'type') === c.type) && (!c.dossier || n.chemin.startsWith(`${c.dossier}/`)) && (!c.etiquette || n.etiquettes.includes(c.etiquette)))
+    .sort((a, b) => (c.ordre === 'date' ? dateDe(b).localeCompare(dateDe(a)) : 0) || parNom(nomTri(a), nomTri(b)));
+  const [vus, suite] = useMorceaux(l, 60, Object.values(c).join('|'));
+  const filtre = Boolean(c.type || c.dossier || c.etiquette);
+  const Filtre = (k: 'type' | 'dossier' | 'etiquette', nom: string, x: readonly [string, number][], dit: (x: string) => string) => x.length > 0 && (
+    <select class="ui-select" aria-label={`Filtrer par ${nom.toLowerCase()}`} value={c[k]} onChange={(e) => poser({ [k]: e.currentTarget.value })}><option value="">{nom}</option>{c[k] && !x.some(([y]) => y === c[k]) && <option value={c[k]}>{dit(c[k])}</option>}{x.map(([y, nb]) => <option key={y} value={y}>{dit(y)} ({nb})</option>)}</select>
+  );
+  return (
+    <div class="scene"><section class="ecran">
+      <Retour />
+      <div><h1>Toutes les notes</h1><p class="att" role="status">{filtre ? `${l.length} sur ${toutes.length}` : toutes.length} {toutes.length > 1 ? 'notes' : 'note'}</p></div>
+      <div class="filtres quatre">
+        {Filtre('type', 'Type', types, plurielType)}
+        {Filtre('dossier', 'Dossier', places, lisibleChemin)}
+        {Filtre('etiquette', 'Étiquette', marques, (x) => `#${x}`)}
+        <select class="ui-select" aria-label="Trier" value={c.ordre} onChange={(e) => poser({ ordre: e.currentTarget.value })}><option value="date">Plus récentes d’abord</option><option value="nom">Par nom</option></select>
+      </div>
+      {l.length > 0 ? <ul class="ui-card liste-notes">{vus.map((n) => {
+        const type = valeur(n, 'type');
+        const etat = valeur(n, 'statut_projet') || valeur(n, 'statut_client');
+        const j = dateDe(n).slice(0, 10);
+        return (
+          <li class="ligne" key={n.chemin} data-t={teinteType(type)}>
+            <Icone nom={ICONE_TYPE[type] ?? 'file-text'} />
+            <div><LienNote chemin={n.chemin} /><p class="att">{lisibleChemin(dossierDe(n.chemin)) || 'Racine du coffre'}{n.etiquettes.slice(0, 3).map((t) => ` #${t}`).join('')}</p></div>
+            {etat && <span class="puce fixe" data-t={teinteStatut(etat)}>{nomValeur(etat)}</span>}
+            {DATE.test(j) && <span class="att jr">{dateCourte(j)}</span>}
+          </li>
+        );
+      })}</ul> : <div class="vide rang entre"><span>{filtre ? 'Aucune note avec ces filtres.' : 'Aucune note pour l’instant.'}</span>{filtre && <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onClick={() => poser({ type: '', dossier: '', etiquette: '' })}>Tout afficher</button>}</div>}
+      {suite}
+    </section></div>
+  );
+}
 export function Etiquette({ nom }: { nom: string }) {
-  const l = [...notes.value.values()].filter((n) => !estModele(n.chemin) && n.etiquettes.includes(nom)).sort((a, b) => parNom(nomNote(a), nomNote(b)));
+  const l = [...notes.value.values()].filter((n) => !estModele(n.chemin) && n.etiquettes.includes(nom)).sort((a, b) => parNom(nomTri(a), nomTri(b)));
   const [vus, suite] = useMorceaux(l, 24, nom);
   return (
     <div class="scene"><section class="ecran">

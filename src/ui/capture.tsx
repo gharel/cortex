@@ -8,8 +8,9 @@ import { reglages } from '../reglages.ts';
 import { progres, transcrire } from '../transcription.ts';
 import { aller, Icone, ouvrirNote, route, type NomIcone } from './commun.tsx';
 import { Rendu } from './rendu.tsx';
+import { AjouterTache } from './tache.tsx';
 
-const MODES: [string, string, NomIcone][] = [['texte', 'Texte', 'type'], ['voix', 'Voix', 'mic'], ['dessin', 'Dessin', 'pencil'], ['photo', 'Photo', 'image'], ['lien', 'Lien', 'link']];
+const MODES: [string, string, NomIcone][] = [['texte', 'Texte', 'type'], ['tache', 'Tâche', 'list-todo'], ['voix', 'Voix', 'mic'], ['dessin', 'Dessin', 'pencil'], ['photo', 'Photo', 'image'], ['lien', 'Lien', 'link']];
 const CLE = 'cortex:brouillon';
 const lireBrouillon = () => {
   try {
@@ -196,9 +197,9 @@ function Lien() {
 export function Capture() {
   const mode = MODES.find(([m]) => m === route.value.mode)?.[0] ?? 'texte';
   const zone = useRef<HTMLElement>(null);
-  useEffect(() => zone.current?.querySelector<HTMLElement>('.ui-textarea, input[type=url]')?.focus({ preventScroll: true }), [mode]);
+  useEffect(() => zone.current?.querySelector<HTMLElement>('.ui-textarea, input[type=url], .saisie > .ui-input')?.focus({ preventScroll: true }), [mode]);
   const [occupe, poserOccupe] = useState(false);
-  const vide = { texte: !texte.value.trim(), voix: voix.value.etat !== 'prete' || dictee.value.etat === 'cours' || dictee.value.attend, dessin: !traits.value.length, photo: !photo.value, lien: !lien.value.url.trim() }[mode];
+  const vide = { texte: !texte.value.trim(), voix: voix.value.etat !== 'prete' || dictee.value.etat === 'cours' || dictee.value.attend, dessin: !traits.value.length, photo: !photo.value, lien: !lien.value.url.trim(), tache: true }[mode];
   async function garder() {
     poserOccupe(true);
     try {
@@ -237,11 +238,12 @@ export function Capture() {
         {MODES.map(([m, t, i]) => <button type="button" key={m} class="ui-tabs__trigger" aria-pressed={m === mode} onClick={() => aller(`capture/${m}`)}><Icone nom={i} />{t}</button>)}
       </div>
       {mode === 'texte' && <textarea class="ui-textarea" rows={9} aria-label="Texte de la note" placeholder="La première ligne devient le titre" value={texte.value} onInput={(e) => poserTexte(e.currentTarget.value)} onKeyDown={(e) => void ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !vide && garder())} />}
+      {mode === 'tache' && <div class="pile"><AjouterTache ouvert /><p class="att">Écris la date dans la phrase, elle est comprise : « Relire le devis vendredi à 9 h », « Arroser chaque lundi ».</p></div>}
       {mode === 'voix' && <Voix />}
       {mode === 'dessin' && <Dessin />}
       {mode === 'photo' && <Photo />}
       {mode === 'lien' && <Lien />}
-      <div class="rang entre"><span class="att">Dans le dossier « {nomDe(boite.value)} »</span><button type="button" class="ui-btn" disabled={vide || occupe} onClick={() => void garder()}>Enregistrer la note</button></div>
+      {mode !== 'tache' && <div class="rang entre"><span class="att">Dans le dossier « {nomDe(boite.value)} »</span><button type="button" class="ui-btn" disabled={vide || occupe} onClick={() => void garder()}>Enregistrer la note</button></div>}
     </section></div>
   );
 }
