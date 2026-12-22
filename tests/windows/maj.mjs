@@ -43,6 +43,8 @@ try {
   spawn(exe, { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9347 --mute-audio', WEBVIEW2_USER_DATA_FOLDER: join(tmp, 'webview') } });
   let p;
   await jusqua('fenêtre ouverte', async () => (p = (await chromium.connectOverCDP('http://127.0.0.1:9347').catch(() => null))?.contexts()[0]?.pages()[0]));
+  // Le port répond parfois avant que la page soit chargée.
+  await p.getByRole('heading', { name: /^(Où sont tes notes \?|Aujourd’hui)$/ }).first().waitFor({ timeout: 60_000 });
   await p.evaluate((d) => window.__TAURI_INTERNALS__.invoke('ouvrir_dossier', { dossier: d }), coffre);
 
   await jusqua('téléchargement automatique', () => envois > 0);
