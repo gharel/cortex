@@ -8,12 +8,13 @@ import { enTete, titrer } from '../coeur/md.ts';
 import { remplir } from '../coeur/modeles.ts';
 import { champsDe, DISCRETES, genreDe, nomChamp, NOMS, nomLien, nomValeur, poser, typeVise, type Champ } from '../coeur/proprietes.ts';
 import { jourLocal } from '../coeur/taches.ts';
+import { estStatut, teinteStatut, teinteType } from '../coeur/teintes.ts';
 import { nouveauType, titreLiees, valeur } from '../coeur/vues.ts';
 import { ajouterLigne, basculerFavori, changerPropriete, citations, cote, dossierPour, favoris, liees, memeNom, modeleDe, modeles, nomDeChemin, nomNote, notesDuType, onglets, valeursDe, type Modele } from '../coffre.ts';
 import { archives, aRelier, deplacer, dire, direErreur, dossierModeles, dossierProbable, dossiers, DOSSIERS_NEUFS, ecrireNote, estModele, lisible, notes, recentes, supprimerNote, viser, type NoteLue } from '../etat.ts';
 import { pf } from '../plateforme/index.ts';
 import { regler, reglages } from '../reglages.ts';
-import { aller, Bic, dateLisible, Dialogue, Icone, leJour, LienNote, lisibleChemin, ouvrirMenu, ouvrirNote, ouvrirVersions, petit, route, type Choisir, type NomIcone } from './commun.tsx';
+import { aller, Bic, dateLisible, Dialogue, Icone, ICONE_TYPE, Jeton, leJour, LienNote, lisibleChemin, ouvrirMenu, ouvrirNote, ouvrirVersions, petit, Ronds, route, type Choisir, type NomIcone } from './commun.tsx';
 import { aEcrire, editions, enAttente } from './edition.ts';
 import { Autour } from './graphe.tsx';
 import { useMorceaux } from './morceaux.tsx';
@@ -114,7 +115,7 @@ export function ChampPropriete({ n, cle, annonce }: { n: NoteLue; cle: string; a
     const l = genre === 'choix' ? valeursDe(cle) : notesDuType(typeVise(cle)).filter((x) => x !== n.chemin).map(nomDe);
     const tous = c.valeur && !l.includes(c.valeur) ? [c.valeur, ...l] : l;
     return (
-      <select aria-label={nom} value={c.valeur} onChange={(e) => garder(genre === 'note' && e.currentTarget.value ? `[[${e.currentTarget.value}]]` : e.currentTarget.value)}>
+      <select aria-label={nom} {...(c.valeur && estStatut(cle) && { 'data-t': teinteStatut(c.valeur) })} value={c.valeur} onChange={(e) => garder(genre === 'note' && e.currentTarget.value ? `[[${e.currentTarget.value}]]` : e.currentTarget.value)}>
         <option value="">À compléter</option>
         {tous.map((x) => <option key={x} value={x}>{genre === 'choix' ? nomValeur(x) : nomDeChemin(viser(x) ?? x)}</option>)}
       </select>
@@ -167,7 +168,7 @@ function Proprietes({ n }: { n: NoteLue }) {
   };
   const montrees = depliees ? l : petit.value ? [] : l.filter((c) => vues.current.has(c.cle));
   const vides = l.filter((c) => !vues.current.has(c.cle)).length;
-  const resume = l.filter((c) => c.valeur).slice(0, 4).map((c) => (DATES.test(c.valeur) ? dateLisible(c.valeur) : genreChamp(c) === 'choix' ? nomValeur(c.valeur) : c.lien ? nomDeChemin(viser(c.valeur) ?? c.valeur) : c.valeur));
+  const resume = l.filter((c) => c.valeur).slice(0, 4).map((c) => ({ statut: estStatut(c.cle) && c.valeur, texte: DATES.test(c.valeur) ? dateLisible(c.valeur) : genreChamp(c) === 'choix' ? nomValeur(c.valeur) : c.lien ? nomDeChemin(viser(c.valeur) ?? c.valeur) : c.valeur }));
   const ajouter = (cle: string) => {
     vues.current.add(cle);
     if (petit.value && !depliees) basculer();
@@ -182,7 +183,7 @@ function Proprietes({ n }: { n: NoteLue }) {
   ]);
   return (
     <div class={`props${l.length ? '' : ' sans'}`}>
-      {petit.value && l.length > 0 && <button type="button" class="resume" aria-expanded={depliees} onClick={basculer}>{depliees || !resume.length ? <span class="att">{depliees ? 'Propriétés' : 'Propriétés vides'}</span> : <span class="sr">Propriétés : </span>}{!depliees && resume.map((x, i) => <span class="puce fixe" key={i}>{x}</span>)}<Icone nom="chevron-down" /></button>}
+      {petit.value && l.length > 0 && <button type="button" class="resume" aria-expanded={depliees} onClick={basculer}>{depliees || !resume.length ? <span class="att">{depliees ? 'Propriétés' : 'Propriétés vides'}</span> : <span class="sr">Propriétés : </span>}{!depliees && resume.map((x, i) => <span class="puce fixe" {...(x.statut && { 'data-t': teinteStatut(x.statut) })} key={i}>{x.texte}</span>)}<Icone nom="chevron-down" /></button>}
       {montrees.map((c) => (
         <div class="prop" key={c.cle} data-prop={c.cle}>
           <span><Icone nom={ICONES[genreChamp(c)]!} />{nomChamp(c.cle)}</span>
@@ -212,7 +213,6 @@ function Proprietes({ n }: { n: NoteLue }) {
     </div>
   );
 }
-export const ICONE_TYPE: Record<string, NomIcone> = { projet: 'layout-grid', client: 'user', cr: 'message-square', ressource: 'book-open' };
 
 // ---------- Notes liées ----------
 function Groupe({ titre, l, n }: { titre: string; l: NoteLue[]; n: NoteLue }) {
@@ -226,7 +226,7 @@ function Groupe({ titre, l, n }: { titre: string; l: NoteLue[]; n: NoteLue }) {
       {l.length ? <ul>{vues.map((x) => {
         const etat = valeur(x, 'statut_projet') || valeur(x, 'statut_client');
         const jour = valeur(x, 'echeance') || valeur(x, 'date');
-        return <li class="ligne" key={x.chemin}><div><LienNote chemin={x.chemin} nom={court(x)} /></div>{etat && <span class="puce fixe">{nomValeur(etat)}</span>}<span class={`att jr${valeur(x, 'type') === 'projet' && jour && jour < jourLocal() && etat !== 'done' ? ' retard' : ''}`}>{DATES.test(jour) ? dateLisible(jour) : valeur(x, 'type') === 'projet' ? 'Sans échéance' : ''}</span></li>;
+        return <li class="ligne" key={x.chemin}><div><LienNote chemin={x.chemin} nom={court(x)} /></div>{etat && <span class="puce fixe" data-t={teinteStatut(etat)}>{nomValeur(etat)}</span>}<span class={`att jr${valeur(x, 'type') === 'projet' && jour && jour < jourLocal() && etat !== 'done' ? ' retard' : ''}`}>{DATES.test(jour) ? dateLisible(jour) : valeur(x, 'type') === 'projet' ? 'Sans échéance' : ''}</span></li>;
       })}</ul> : <p class="att">Aucun projet pour ce client.</p>}
       {suite}
     </section>
@@ -323,6 +323,7 @@ function Feuille({ n, second }: { n: NoteLue; second?: boolean }) {
         <Bic nom="Actions de la note" icone="ellipsis" faire={(e) => actions(e, n)} />
       </div>
       <div class="corps">
+        {n.chemin.includes('/') && !estModele(n.chemin) && <div class="couverture" data-t={teinteType(valeur(n, 'type'))} aria-hidden="true"><Ronds /><Jeton type={valeur(n, 'type')} /></div>}
         <Titre n={n} />
         {identite(n) && <p class="att identite">{identite(n)}</p>}
         {travail.value && <p class="att" role="status">{travail.value} : en cours…</p>}

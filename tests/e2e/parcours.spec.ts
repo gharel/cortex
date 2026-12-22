@@ -71,11 +71,14 @@ test('deux appareils : fusion, puis conflit gardé en double', async ({ browser 
   await ecrireDans(tel, '20 RESOURCES/Huiler.md', 'Control+Home', 'TEL ');
   await synchroniser(pc);
   await synchroniser(tel);
-  await expect(tel.locator('#avis')).toContainText('les deux versions sont gardées');
+  // La synchro automatique peut faire passer l'un ou l'autre en premier : le second est prévenu, et rien n'est perdu.
+  const second = await Promise.any([pc, tel].map(async (p) => (await p.locator('#avis', { hasText: 'les deux versions sont gardées' }).waitFor({ timeout: 8000 }), p)));
   const f = g.fichiers();
-  const copie = Object.keys(f).find((c) => c.includes('conflit, iPhone'))!;
-  expect(f['20 RESOURCES/Huiler.md']).toContain('# Huiler\n\nPC Une fois');
-  expect(f[copie]).toContain('# Huiler\n\nTEL Une fois');
+  const copie = Object.keys(f).find((c) => c.includes(second === tel ? 'conflit, iPhone' : 'conflit, PC'))!;
+  expect(f['20 RESOURCES/Huiler.md']).toContain(`# Huiler\n\n${second === tel ? 'PC' : 'TEL'} Une fois`);
+  expect(f[copie]).toContain(`# Huiler\n\n${second === tel ? 'TEL' : 'PC'} Une fois`);
+  await second.locator('#avis').getByRole('button', { name: 'Voir' }).click();
+  await expect(second.locator('.titre')).toContainText('conflit');
   await a.close();
   await b.close();
 });

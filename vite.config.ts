@@ -51,8 +51,8 @@ export default defineConfig(({ command, isPreview }) => ({
               start_url: './',
               scope: './',
               display: 'standalone',
-              background_color: '#ffffff',
-              theme_color: '#ffffff',
+              background_color: '#fdfbf9',
+              theme_color: '#fdfbf9',
               shortcuts: [
                 { name: 'Écrire une note', url: './#capture/texte' },
                 { name: 'Dicter une note', url: './#capture/voix' },

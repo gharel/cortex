@@ -2,11 +2,12 @@ import { useState } from 'preact/hooks';
 import type { Tache } from '../coeur/md.ts';
 import { dossierDe, nomDe } from '../coeur/chemins.ts';
 import { ecrireTache, jourLocal, plusJours, texteRegle, type Saisie } from '../coeur/taches.ts';
+import { teinteType } from '../coeur/teintes.ts';
 import { valeur } from '../coeur/vues.ts';
 import { ajouterTache, nomDeChemin, nomNote } from '../coffre.ts';
 import { actives, aTrier, boite, cocherTache, dire, direErreur, lisible, recentes, type NoteLue } from '../etat.ts';
 import { Exemple } from './bienvenue.tsx';
-import { Bic, dateLisible, Icone, leJour, LienNote, ouvrirNote } from './commun.tsx';
+import { Bic, dateLisible, Icone, leJour, LienNote, ouvrirNote, Ronds } from './commun.tsx';
 import { menuDossiers, jeter } from './note.tsx';
 import { ouvrirJour } from './palette.tsx';
 import { ChampsTache, ModifierTache } from './tache.tsx';
@@ -103,7 +104,46 @@ function ATrier() {
   );
 }
 
+/** Faite aujourd'hui, ou prévue aujourd'hui et déjà cochée. */
+const faiteLe = (t: Tache, auj: string) => t.faite && (jourDe(t) === auj || t.brut.includes(`[completion:: ${auj}]`) || new RegExp(`✅\\s*${auj}`, 'u').test(t.brut));
+function Accroche({ attend, faites }: { attend: number; faites: number }) {
+  const h = new Date().getHours();
+  const suite = attend > 1 ? `${attend} tâches t’attendent.` : attend ? 'Une tâche t’attend.' : faites ? 'Tout est fait pour aujourd’hui.' : 'Rien de prévu aujourd’hui.';
+  const total = attend + faites;
+  return (
+    <div class="accroche">
+      <Ronds />
+      <div>
+        <h1><span class="sr">Aujourd’hui : </span>{h < 5 || h >= 18 ? 'Bonsoir ! On fait le point ?' : 'Bonjour ! Belle journée pour avancer.'}</h1>
+        <p class="date">{new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}. {suite}</p>
+        {total > 0 && <div class="avance"><progress aria-label="Tâches du jour faites" max={total} value={faites} /><span>{faites} {faites > 1 ? 'faites' : 'faite'} sur {total}</span></div>}
+      </div>
+      <button type="button" class="ui-btn ui-btn--outline" onClick={ouvrirJour}><Icone nom="book-open" />Note du jour</button>
+    </div>
+  );
+}
+/** La semaine en cours : un point par tâche à faire, de la couleur de sa note. Un jour choisi montre ses tâches. */
+function Semaine({ l, auj, choisi, choisir }: { l: Ligne[]; auj: string; choisi: string; choisir: (j: string) => void }) {
+  const lundi = plusJours(auj, -((new Date(`${auj}T12:00:00`).getDay() + 6) % 7));
+  return (
+    <div class="semaine" role="group" aria-label="Cette semaine">
+      {Array.from({ length: 7 }, (_, i) => plusJours(lundi, i)).map((j) => {
+        const du = l.filter(({ t }) => jourDe(t) === j);
+        const d = new Date(`${j}T12:00:00`);
+        return (
+          <button type="button" key={j} class={j === auj ? 'la' : ''} aria-pressed={j === choisi} onClick={() => choisir(j === choisi ? '' : j)}>
+            <span class="sr">{d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}, {du.length > 1 ? `${du.length} tâches` : du.length ? '1 tâche' : 'aucune tâche'}</span>
+            <span aria-hidden="true">{d.toLocaleDateString('fr-FR', { weekday: 'short' })}</span><b aria-hidden="true">{d.getDate()}</b>
+            <span class="points" aria-hidden="true">{du.slice(0, 4).map(({ n }, k) => <i key={k} data-t={teinteType(valeur(n, 'type'))} />)}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Jour() {
+  const [jour, voir] = useState('');
   const [choisie, choisir] = useState<Ligne | null>(null);
   const [ouverts, poserOuverts] = useState<Partial<Record<Genre, boolean>>>({});
   const auj = jourLocal();
@@ -112,29 +152,38 @@ export function Jour() {
   const datees = toutes.filter(({ t }) => jourDe(t)).sort((a, b) => `${jourDe(a.t)}${a.t.rappel ?? ''}`.localeCompare(`${jourDe(b.t)}${b.t.rappel ?? ''}`));
   const entre = (f: (j: string) => boolean) => datees.filter(({ t }) => f(jourDe(t)!));
   const sans = toutes.filter(({ t }) => !jourDe(t));
+  const faites = actives.value.reduce((s, n) => s + n.taches.filter((t) => t.titre && faiteLe(t, auj)).length, 0);
+  const duJour = entre((j) => j === jour);
   const basculer = (g: Genre) => () => poserOuverts({ ...ouverts, [g]: !ouverts[g] });
   const sauter = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
   return (
     <div class="scene"><section class="ecran">
-      <div class="rang entre"><div><h1>Aujourd’hui</h1><p class="att date">{new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
-        <button type="button" class="ui-btn ui-btn--outline" onClick={ouvrirJour}><Icone nom="book-open" />Note du jour</button></div>
+      <Accroche attend={entre((j) => j <= auj).length} faites={faites} />
+      <Semaine l={datees} auj={auj} choisi={jour} choisir={voir} />
       <Exemple />
       {(aTrier.value.length > 0 || sans.length > 0) && (
         <div class="rang sauts">
-          {aTrier.value.length > 0 && <button type="button" class="puce" onClick={() => sauter('a-trier')}><Icone nom="folder-input" />À trier <span class="att">{aTrier.value.length}</span></button>}
-          {sans.length > 0 && <button type="button" class="puce" onClick={() => (poserOuverts({ ...ouverts, sans: true }), sauter('g-sans'))}><Icone nom="list-todo" />Sans date <span class="att">{sans.length}</span></button>}
+          {aTrier.value.length > 0 && <button type="button" class="puce" data-t="client" onClick={() => sauter('a-trier')}><Icone nom="folder-input" />À trier <span class="att">{aTrier.value.length}</span></button>}
+          {sans.length > 0 && <button type="button" class="puce" data-t="ressource" onClick={() => (voir(''), poserOuverts({ ...ouverts, sans: true }), sauter('g-sans'))}><Icone nom="list-todo" />Sans date <span class="att">{sans.length}</span></button>}
         </div>
       )}
       <div class="deux">
         <div class="ui-card">
           <h2>Tâches</h2>
           <Ajouter />
+          {jour ? (
+            <>
+              <div class="rang entre"><p class="date"><strong>{new Date(`${jour}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</strong></p><button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => voir('')}>Toutes les tâches</button></div>
+              {duJour.length ? <ul>{duJour.map((x) => <LigneTache key={`${x.n.chemin}|${x.t.ligne}|${x.t.brut}`} {...x} genre="auj" modifier={() => choisir(x)} />)}</ul> : <p class="att">Rien de prévu ce jour-là.</p>}
+            </>
+          ) : <>
           <Groupe titre="En retard" genre="retard" l={entre((j) => j < auj)} modifier={choisir} />
           <Groupe titre="Aujourd’hui" genre="auj" l={entre((j) => j === auj)} modifier={choisir} />
           <Groupe titre="Sept prochains jours" genre="sept" l={entre((j) => j > auj && j <= limite)} modifier={choisir} />
           <Groupe titre="Sans date" genre="sans" l={sans} modifier={choisir} replie ouvert={Boolean(ouverts.sans)} basculer={basculer('sans')} />
           <Groupe titre="Plus tard" genre="tard" l={entre((j) => j > limite)} modifier={choisir} replie ouvert={Boolean(ouverts.tard)} basculer={basculer('tard')} />
           {!toutes.length && <p class="att">Aucune tâche en cours.</p>}
+          </>}
         </div>
         <div class="col">
           <ATrier />

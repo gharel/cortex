@@ -11,6 +11,12 @@ import { ICONES } from './icones-lucide.ts';
 export type NomIcone = keyof typeof ICONES;
 export const Icone = ({ nom }: { nom: NomIcone }) => <svg class="i" viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONES[nom] }} />;
 
+export const ICONE_TYPE: Record<string, NomIcone> = { projet: 'layout-grid', client: 'user', cr: 'message-square', ressource: 'book-open', journal: 'calendar-check', process: 'list-ordered' };
+/** Icône du type de note, dans un carré de sa couleur. */
+export const Jeton = ({ type }: { type: string }) => <span class="jeton"><Icone nom={ICONE_TYPE[type] ?? 'file-text'} /></span>;
+/** Ronds de fond du bandeau et des couvertures. */
+export const Ronds = () => <svg class="ronds" viewBox="0 0 800 180" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><circle cx="720" cy="26" r="92" /><circle cx="596" cy="128" r="34" /><circle cx="540" cy="52" r="12" /><circle cx="486" cy="150" r="20" /><circle cx="764" cy="168" r="30" /></svg>;
+
 // ---------- Navigation ----------
 export type Ecran = 'bienvenue' | 'synchro' | 'versions' | 'jour' | 'notes' | 'capture' | 'assistant' | 'graphe' | 'reglages' | 'vue' | 'etiquette' | 'corbeille' | 'menu';
 const ECRANS: Ecran[] = ['bienvenue', 'synchro', 'jour', 'notes', 'capture', 'assistant', 'graphe', 'reglages', 'vue', 'etiquette', 'corbeille', 'menu'];

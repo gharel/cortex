@@ -398,7 +398,7 @@ export function lancerSynchro(): Promise<void> {
       const b = await (pf.genre === 'windows' ? enFile(passe) : passe());
       await relire();
       synchro.value = { etat: 'ok', quand: new Date() };
-      if (b.conflits.length) dire(`${b.conflits.length > 1 ? `${b.conflits.length} notes ont` : 'Une note a'} changé au même endroit sur deux appareils : les deux versions sont gardées.`);
+      if (b.conflits.length) dire(`${b.conflits.length > 1 ? `${b.conflits.length} notes ont` : 'Une note a'} changé au même endroit sur deux appareils : les deux versions sont gardées.`, { action: { nom: 'Voir', faire: () => void (location.hash = `note/${encodeURIComponent(b.conflits[0]!)}`) } });
     } catch (e) {
       synchro.value = { ...synchro.value, etat: navigator.onLine ? 'echec' : 'hors-ligne', message: e instanceof Error ? e.message : String(e) };
     } finally {

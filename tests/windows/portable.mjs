@@ -50,7 +50,7 @@ try {
   const la = join(tmp, 'cle-g');
   for (let i = 0; ; i++) try { renameSync(ici, la); break; } catch (e) { if (i > 20) throw e; await attendre(500); }
   p = await lancer(la);
-  await p.getByRole('heading', { name: 'Aujourd’hui', exact: true }).waitFor({ timeout: 60_000 });
+  await p.getByRole('heading', { name: /^Aujourd’hui/, level: 1 }).waitFor({ timeout: 60_000 });
   assert.equal((await invoquer('dossier')).v, join(la, 'Mes notes'));
   console.log('ok  dossier déplacé : les notes sont retrouvées');
 } finally {

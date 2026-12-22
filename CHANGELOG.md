@@ -1,5 +1,15 @@
 # Versions
 
+## 1.2.0 (23 décembre 2026)
+
+- **Couleurs** : un bleu violet, un fond légèrement crème et un thème sombre assorti remplacent le noir et blanc.
+- **Aujourd’hui** : un bandeau dit ce qui t’attend et ce qui est fait, et la semaine montre un point par tâche. Choisis un jour pour voir ses tâches.
+- **Une couleur par type de note** : projets, clients, comptes rendus et ressources se repèrent dans les menus, les modèles et le graphe.
+- **Une couleur par statut** : kanban, tableau, calendrier, galerie et propriétés.
+- **Notes** : une couverture et une icône selon le type, et des cartes colorées dans l’écran Notes.
+- **Conflit de synchro** : l’avis reste plus longtemps et ouvre la copie gardée.
+- **Formes** : cartes plus arrondies, étiquettes teintées, logo à la nouvelle couleur.
+
 ## 1.1.0 (23 décembre 2026)
 
 - **Versions des notes** : chaque note garde ses états passés. Compare-les à aujourd’hui, reprends un seul passage, restaure tout ou donne un nom à une version importante.

@@ -47,6 +47,7 @@ Windows applique les mêmes règles avec la commande `git` (`src-tauri/src/synch
 - Le fichier reste la seule source. L’éditeur (`src/ui/ecriture.ts`) habille le texte Markdown sans le réécrire : la ligne du curseur montre ses marques, les autres leur rendu. Une modification ne touche que les lignes visées.
 - L’en-tête et le titre sont tenus à part du corps (`separer`, `src/coeur/md.ts`) et montrés comme un formulaire. `src/coeur/proprietes.ts` change une propriété sans toucher aux autres lignes, commentaires compris.
 - Une vue réunit les notes d’un même `type`. Les vues créées, réglées ou retirées sont dans `.cortex/vues.json`, communes aux appareils. Leurs filtres et leur tri sont gardés dans les réglages de l’appareil, pas dans le coffre.
+- Couleurs : `src/coeur/teintes.ts` donne une teinte à chaque type de note et à chaque statut, posée en `data-t` ; `src/styles/cortex.css` en fixe la couleur en clair et en sombre. Un statut inconnu garde toujours la même. La couleur ne porte jamais seule une information : un nom, une forme ou un compte la double.
 - Les dossiers des captures, des archives, des notes du jour et des modèles sont reconnus à leur nom, et réglables. Les modèles acceptent `{{title}}`, `{{date}}` et `{{time}}`.
 - La frappe est copiée aussitôt dans le navigateur (`src/brouillons.ts`) : fermer avant l’enregistrement ne perd rien, elle est reprise à l’ouverture, fusionnée si la note a changé.
 - Les longues listes et le graphe s’affichent par morceaux : un coffre de 2 000 notes reste fluide.

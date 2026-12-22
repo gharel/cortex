@@ -3,12 +3,13 @@ import { signal } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { dossierDe, joindre, nomDe, nomFichier } from '../coeur/chemins.ts';
 import { nomValeur } from '../coeur/proprietes.ts';
+import { teinteStatut, teinteType } from '../coeur/teintes.ts';
 import { valeur } from '../coeur/vues.ts';
 import { creerDepuis, dossierPour, favoris, modeleDe, modeles, nomDeChemin, nomNote, vuesVisibles, type Modele } from '../coffre.ts';
 import { boite, direErreur, dire, dossierModeles, dossiers, DOSSIERS_NEUFS, estModele, lisible, notes, recentes, viserMedia, type NoteLue } from '../etat.ts';
-import { aller, Bic, dateLisible, Dialogue, Icone, lisibleChemin, Media, ouvrirNote, petit, route, suivre, touche, type NomIcone } from './commun.tsx';
+import { aller, Bic, dateLisible, Dialogue, Icone, ICONE_TYPE, Jeton, lisibleChemin, Media, ouvrirNote, petit, route, suivre, touche, type NomIcone } from './commun.tsx';
 import { aEcrire } from './edition.ts';
-import { ICONE_TYPE, propsOuvertes, Volets } from './note.tsx';
+import { propsOuvertes, Volets } from './note.tsx';
 import { useMorceaux } from './morceaux.tsx';
 import { reglerVue } from './vues.tsx';
 
@@ -57,7 +58,7 @@ function Boite({ x }: { x: Neuve }) {
         {!v.intitule && <div class="ui-field"><span class="ui-label" id="l-modele">Modèle{dossierModeles.value && `, lu dans ${lisibleChemin(dossierModeles.value)}`}</span>
           <div class="modeles" role="group" aria-labelledby="l-modele">
             <button type="button" aria-pressed={!v.type} onClick={() => poser({ ...v, type: '' })}><Icone nom="file-text" />Vide</button>
-            {modeles.value.map((m) => <button type="button" key={m.nom} aria-pressed={v.type === m.nom || (Boolean(m.type) && v.type === m.type)} onClick={() => poser({ ...v, type: m.nom, dossier: m.type ? dossierPour(m.type) : v.dossier })}><Icone nom={icone(m)} />{m.nom}</button>)}
+            {modeles.value.map((m) => <button type="button" key={m.nom} data-t={teinteType(m.type)} aria-pressed={v.type === m.nom || (Boolean(m.type) && v.type === m.type)} onClick={() => poser({ ...v, type: m.nom, dossier: m.type ? dossierPour(m.type) : v.dossier })}><Icone nom={icone(m)} />{m.nom}</button>)}
           </div></div>}
         <label class="ui-field"><span class="ui-label">Dossier</span><select class="ui-select" value={v.dossier} onChange={(e) => poser({ ...v, dossier: e.currentTarget.value })}>{choix.map((d) => <option key={d} value={d}>{lisibleChemin(d) || 'Racine du coffre'}</option>)}</select></label>
         <div class="rang"><button class="ui-btn">Créer</button><button type="button" class="ui-btn ui-btn--outline" onClick={fermer}>Annuler</button></div>
@@ -102,9 +103,11 @@ export function deplier(dossier: string): void {
 const actuelle = (oui: boolean) => oui && { 'aria-current': 'page' as const };
 
 function LigneNote({ chemin, p = 0, icone }: { chemin: string; p?: number; icone?: NomIcone }) {
+  const n = notes.value.get(chemin);
+  const type = n && !estModele(chemin) ? valeur(n, 'type') : '';
   return (
-    <button type="button" class="el" data-lien={chemin} style={{ paddingLeft: `${10 + p * 14}px` }} onClick={(e) => suivre(e, chemin)} {...actuelle(route.value.chemin === chemin)}>
-      <Icone nom={icone ?? 'file-text'} /><span>{nomDeChemin(chemin)}{!chemin.includes('/') && <span class="att">.md</span>}</span>
+    <button type="button" class="el" {...(ICONE_TYPE[type] && { 'data-t': teinteType(type) })} data-lien={chemin} style={{ paddingLeft: `${10 + p * 14}px` }} onClick={(e) => suivre(e, chemin)} {...actuelle(route.value.chemin === chemin)}>
+      <Icone nom={icone ?? ICONE_TYPE[type] ?? 'file-text'} /><span>{nomDeChemin(chemin)}{!chemin.includes('/') && <span class="att">.md</span>}</span>
     </button>
   );
 }
@@ -144,7 +147,7 @@ export function Arbre() {
   return (
     <>
       {f.length > 0 && <nav class="nav" aria-label="Favoris"><h2>Favoris</h2>{f.map((c) => <LigneNote key={c} chemin={c} icone="star" />)}</nav>}
-      <nav class="nav" aria-label="Vues"><h2>Vues<Bic nom="Nouvelle vue" icone="plus" faire={() => reglerVue()} /></h2>{vuesVisibles.value.map((v) => <button type="button" class="el" key={v.id} onClick={() => aller(`vue/${encodeURIComponent(v.id)}`)} {...actuelle(ecran === 'vue' && mode === v.id)}><Icone nom="table" /><span>{v.nom}</span></button>)}</nav>
+      <nav class="nav" aria-label="Vues"><h2>Vues<Bic nom="Nouvelle vue" icone="plus" faire={() => reglerVue()} /></h2>{vuesVisibles.value.map((v) => <button type="button" class="el" data-t={teinteType(v.type)} key={v.id} onClick={() => aller(`vue/${encodeURIComponent(v.id)}`)} {...actuelle(ecran === 'vue' && mode === v.id)}><Icone nom="table" /><span>{v.nom}</span></button>)}</nav>
       <nav class="nav" aria-label="Dossiers"><h2>Dossiers{!petit.value && <Bic nom={`Nouvelle note (${touche('N')})`} icone="plus" faire={() => proposerNouvelle()} />}</h2>
         {[...racine.enfants.values()].sort((a, b) => parNom(a.nom, b.nom)).map((d) => dossier(d, 0))}{feuilles(racine, 0)}
         {!notes.value.size && <p class="att creux">Aucune note pour l’instant.</p>}</nav>
@@ -160,10 +163,11 @@ export function CarteNote({ n }: { n: NoteLue }) {
   const etat = valeur(n, 'statut_projet') || valeur(n, 'statut_client');
   const jour = valeur(n, 'echeance') || valeur(n, 'prochaine_action');
   const infos = [etat && nomValeur(etat), /^\d{4}-\d\d-\d\d$/.test(jour) && dateLisible(jour)].filter(Boolean).join(', ');
+  const type = valeur(n, 'type');
   const corps = lisible(n.corps.replace(/^#{1,6} .*$/gm, '')).trim();
   return (
     <button type="button" class="carte-note" data-lien={n.chemin} onClick={(e) => suivre(e, n.chemin)}>
-      <span class="visuel" aria-hidden="true">{cible ? <Media chemin={cible} /> : corps.slice(0, 200) || 'Note vide'}</span>
+      <span class={`visuel${cible ? ` image${/\.svg$/i.test(cible) ? ' dessin' : ''}` : ''}`} data-t={etat ? teinteStatut(etat) : teinteType(type)} aria-hidden="true">{cible ? <Media chemin={cible} /> : <><Jeton type={type} /><span>{corps.slice(0, 200) || 'Note vide'}</span></>}</span>
       <span class="pied-carte"><strong>{nomNote(n)}</strong><span class="att">{infos || lisibleChemin(dossierDe(n.chemin)) || 'Racine du coffre'}</span></span>
     </button>
   );
@@ -188,7 +192,7 @@ export function Notes() {
       {tete}
       {recentes.value.length > 0 ? <div class="pile"><h2>Reprendre</h2><div class="galerie">{recentes.value.map((n) => <CarteNote key={n.chemin} n={n} />)}</div></div>
         : <p class="vide">Tes notes récentes s’affichent ici. Crée la première, ou pars d’un modèle.</p>}
-      <div class="pile"><h2>Partir d’un modèle</h2><div class="rang">{modeles.value.map((m) => <button type="button" class="ui-btn ui-btn--outline" key={m.nom} onClick={() => proposerNouvelle({ type: m.nom, dossier: m.type ? dossierPour(m.type) : boite.value })}><Icone nom={ICONE_TYPE[m.type] ?? 'file-text'} />{m.nom}</button>)}</div></div>
+      <div class="pile"><h2>Partir d’un modèle</h2><div class="rang">{modeles.value.map((m) => <button type="button" class="ui-btn ui-btn--outline" data-t={teinteType(m.type)} key={m.nom} onClick={() => proposerNouvelle({ type: m.nom, dossier: m.type ? dossierPour(m.type) : boite.value })}><Icone nom={ICONE_TYPE[m.type] ?? 'file-text'} />{m.nom}</button>)}</div></div>
     </section></div>
   );
 }

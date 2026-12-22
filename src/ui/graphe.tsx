@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { Teinte } from '../coeur/teintes.ts';
 import { valeur } from '../coeur/vues.ts';
 import { nomDeChemin } from '../coffre.ts';
 import { chemins, estModele, liens, notes } from '../etat.ts';
@@ -62,16 +63,16 @@ function placer(n: number, aretes: [number, number][], l: number, h: number): Po
 }
 
 // ---------- Formes ----------
-type TypeG = 'projet' | 'client' | 'cr' | 'ressource' | 'autre';
+type TypeG = Exclude<Teinte, 'fini'>;
 const TYPES: [TypeG, string][] = [['projet', 'Projets'], ['client', 'Clients'], ['cr', 'Comptes rendus'], ['ressource', 'Ressources'], ['autre', 'Autres']];
 const typeDe = (c: string): TypeG => {
   const n = notes.value.get(c);
   const t = n && valeur(n, 'type');
   return TYPES.some(([x]) => x === t) ? (t as TypeG) : 'autre';
 };
-/** Une forme par type de note : on les distingue sans couleur. `u` : unités du dessin par pixel d'écran. */
+/** Une forme et une couleur par type de note : la forme suffit à les distinguer. `u` : unités du dessin par pixel d'écran. */
 function Forme({ type, x, y, r, u = 1 }: { type: TypeG; x: number; y: number; r: number; u?: number }) {
-  const s = { 'stroke-width': 2 * u };
+  const s = { 'stroke-width': 2 * u, 'data-t': type };
   if (type === 'projet') return <rect class="point" x={x - r * 0.9} y={y - r * 0.9} width={r * 1.8} height={r * 1.8} rx={r * 0.25} {...s} />;
   if (type === 'client') return <path class="point" d={`M${x} ${y - r * 1.3}L${x + r * 1.3} ${y}L${x} ${y + r * 1.3}L${x - r * 1.3} ${y}Z`} {...s} />;
   if (type === 'cr') return <path class="point" d={`M${x} ${y - r * 1.2}L${x + r * 1.2} ${y + r}H${x - r * 1.2}Z`} {...s} />;
@@ -142,8 +143,8 @@ export function Graphe({ choisie: foyer }: { choisie: string | undefined }) {
     const ys = p.map((q) => q.y);
     const bords = (v: number[], milieu: number) => (v.length ? [Math.min(...v), Math.max(...v)] : [milieu, milieu]) as [number, number];
     const [[gauche, droite], [haut, bas]] = [bords(xs, 400), bords(ys, 280)];
-    const [x, y] = [gauche - 90, haut - 40];
-    return { noms, types, dossiers, aretes, p, degre, type: noms.map(typeDe), vue: { x, y, l: droite + 90 - x, h: bas + 70 - y } };
+    const [x, y] = [gauche - 90, haut - 70];
+    return { noms, types, dossiers, aretes, p, degre, type: noms.map(typeDe), vue: { x, y, l: droite + 90 - x, h: bas + 80 - y } };
   }, [liens.value, chemins.value, isolees, etroit, masques, dossier]);
   // Un grand graphe se dessine en plusieurs images : l'écran répond tout de suite.
   const [dessines, poserDessines] = useState(LOT);
@@ -236,7 +237,7 @@ export function Graphe({ choisie: foyer }: { choisie: string | undefined }) {
         <div class="rang"><strong>{nomDeChemin(foyer)}</strong><button type="button" class="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => ouvrirNote(foyer)}><Icone nom="external-link" />Ouvrir la note</button><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onClick={() => viser(null)}>Voir tous les liens</button></div>
       ) : <p class="att">Choisis une note pour voir ses liens.</p>}</div>
       <div class="rang entre">
-        <div class="rang legende-g" role="group" aria-label="Types affichés">{g.types.map(([t, nom]) => <button type="button" class="puce" key={t} aria-pressed={!masques.has(t)} onClick={() => basculer(t)}><svg class="forme" viewBox="0 0 16 16" aria-hidden="true"><Forme type={t} x={8} y={8} r={5} /></svg>{nom}</button>)}</div>
+        <div class="rang legende-g" role="group" aria-label="Types affichés">{g.types.map(([t, nom]) => <button type="button" class="puce" data-t={t} key={t} aria-pressed={!masques.has(t)} onClick={() => basculer(t)}><svg class="forme" viewBox="0 0 16 16" aria-hidden="true"><Forme type={t} x={8} y={8} r={5} /></svg>{nom}</button>)}</div>
         <div class="rang"><label class="coche"><input type="checkbox" checked={isolees} onChange={(e) => (poserIsolees(e.currentTarget.checked), poserVue(null))} />Notes sans lien</label>
           {g.dossiers.length > 1 && <select class="ui-select au-contenu" aria-label="Filtrer par dossier" value={dossier} onChange={(e) => (poserDossier(e.currentTarget.value), poserVue(null))}><option value="">Dossier</option>{g.dossiers.map((d) => <option key={d} value={d}>{d}</option>)}</select>}</div>
       </div>

@@ -3,17 +3,18 @@ import { computed } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { boite, dire, direErreur, lancerSynchro, notes, ouvert, relire, synchro } from '../etat.ts';
 import { creerExemple, creerStructure, exemple, modifiees, retirerExemple } from '../exemple.ts';
+import type { Teinte } from '../coeur/teintes.ts';
 import { pf } from '../plateforme/index.ts';
 import { aller, Dialogue, Icone, type NomIcone } from './commun.tsx';
 import { creerEtOuvrir } from './notes.tsx';
 
 export const neuf = computed(() => !notes.value.size && synchro.value.etat !== 'cours');
 type Depart = 'exemple' | 'structure' | 'vide' | 'reprendre';
-const CHOIX: [Depart, string, string, NomIcone][] = [
-  ['exemple', 'Découvrir avec un exemple', 'Dix notes reliées : projets, clients, tâches. Tu les retires en un geste.', 'book-open'],
-  ['structure', 'Partir d’une structure prête', 'Dossiers À trier, Projets, Clients, Ressources, Journal et Archives, avec quatre modèles.', 'folder-plus'],
-  ['vide', 'Commencer vide', 'Une seule note, et tu organises à ta façon.', 'file-text'],
-  ['reprendre', 'Reprendre mes notes', pf.genre === 'web' ? 'Depuis ton dépôt GitHub. Dans l’application Windows, aussi depuis un dossier.' : 'Depuis un dossier de ce PC, Obsidian compris. Rien n’est converti.', 'cloud-check'],
+const CHOIX: [Depart, string, string, NomIcone, Teinte][] = [
+  ['exemple', 'Découvrir avec un exemple', 'Dix notes reliées : projets, clients, tâches. Tu les retires en un geste.', 'book-open', 'projet'],
+  ['structure', 'Partir d’une structure prête', 'Dossiers À trier, Projets, Clients, Ressources, Journal et Archives, avec quatre modèles.', 'folder-plus', 'client'],
+  ['vide', 'Commencer vide', 'Une seule note, et tu organises à ta façon.', 'file-text', 'ressource'],
+  ['reprendre', 'Reprendre mes notes', pf.genre === 'web' ? 'Depuis ton dépôt GitHub. Dans l’application Windows, aussi depuis un dossier.' : 'Depuis un dossier de ce PC, Obsidian compris. Rien n’est converti.', 'cloud-check', 'cr'],
 ];
 const retirer = (garder?: string[]) => void retirerExemple(garder).then(() => dire('Exemple retiré. Ses notes sont dans la corbeille.'), direErreur);
 export function Bienvenue() {
@@ -46,7 +47,7 @@ export function Bienvenue() {
   return (
     <div class="scene"><section class="ecran etroit">
       <div><h1>Bienvenue dans Cortex</h1><p class="att">Tes notes restent des fichiers à toi. Comment veux-tu commencer ?</p></div>
-      <div class="departs">{CHOIX.map(([k, t, d, i]) => <button type="button" key={k} disabled={occupe} onClick={() => void partir(k)}><Icone nom={i} /><span><strong>{t}</strong><span class="att">{d}</span></span><Icone nom="chevron-right" /></button>)}</div>
+      <div class="departs">{CHOIX.map(([k, t, d, i, c]) => <button type="button" key={k} data-t={c} disabled={occupe} onClick={() => void partir(k)}><span class="jeton"><Icone nom={i} /></span><span><strong>{t}</strong><span class="att">{d}</span></span><Icone nom="chevron-right" /></button>)}</div>
       <p class="att">Tu pourras changer d’avis : rien n’est définitif.</p>
     </section></div>
   );

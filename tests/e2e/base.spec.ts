@@ -66,7 +66,13 @@ test('un tableau se modifie case par case ; un bloc se déplace, au clavier et p
   await enregistre(page);
   await synchroniser(page);
   expect(g.fichiers()[PHOTO]).toMatch(/## Matériel\n\nFin du texte\.\n\n\| Outil/);
-  await fin.hover();
+  // La poignée se cache pendant un défilement : la ligne est amenée à l'écran avant de la survoler.
+  await fin.evaluate((l) => l.scrollIntoView({ block: 'center' }));
+  await expect(async () => {
+    await page.mouse.move(0, 0);
+    await fin.hover();
+    await expect(page.locator('.poignee')).toBeVisible({ timeout: 500 });
+  }).toPass();
   const p = (await page.locator('.poignee').boundingBox())!;
   const cible = (await page.locator('.l-h2').first().boundingBox())!;
   await page.mouse.move(p.x + 10, p.y + 10);

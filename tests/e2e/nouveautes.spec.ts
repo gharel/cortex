@@ -118,7 +118,7 @@ test('synchro guidée : dépôt vide préparé, mauvaise clé refusée, dépôt 
   await expect(page.getByLabel('Dépôt de tes notes')).toBeVisible();
   await page.getByLabel('Dépôt de tes notes').selectOption('moi/notes');
   await page.getByRole('button', { name: 'Vérifier et synchroniser' }).click();
-  await expect(page.getByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('heading', { name: /^Aujourd’hui/, level: 1 })).toBeVisible({ timeout: 15_000 });
   await expect.poll(() => Object.keys(g.fichiers())).toContain('Modèles/Projet.md');
   expect(g.fichiers()['README.md']).toContain('# Mes notes');
 });
@@ -213,4 +213,39 @@ test('téléphone : kanban par statut, propriétés résumées, onglets absents'
   await synchroniser(page);
   expect(g.fichiers()[PHOTO]).toContain('statut_projet: done');
   await ctx.close();
+});
+
+test('Aujourd’hui : le bandeau compte les tâches, la semaine montre celles du jour choisi', async ({ page, context }) => {
+  await preparer(page, context, {
+    '10 INBOX/Idée.md': '# Idée\n',
+    '30 PROJECTS/Plan.md': '---\ntype: projet\nstatut_projet: todo\n---\n# Plan\n\n- [ ] Relire [due:: 2026-12-16]\n- [ ] Oubliée [due:: 2026-12-14]\n- [ ] Envoyer [due:: 2026-12-18]\n- [x] Hier [due:: 2026-12-15] [completion:: 2026-12-15]\n- [x] Déjà [completion:: 2026-12-16]\n',
+  });
+  await aller(page, 'jour');
+  const bandeau = page.locator('.accroche');
+  await expect(bandeau).toContainText('2 tâches t’attendent');
+  await expect(bandeau).toContainText('1 faite sur 3');
+  await page.getByRole('checkbox', { name: 'Terminer : Relire' }).click();
+  await expect(bandeau).toContainText('Une tâche t’attend');
+  await expect(bandeau).toContainText('2 faites sur 3');
+  const semaine = page.getByRole('group', { name: 'Cette semaine' });
+  await semaine.getByRole('button', { name: 'vendredi 18 décembre, 1 tâche' }).click();
+  await expect(page.getByRole('checkbox')).toHaveCount(1);
+  await expect(page.getByRole('checkbox', { name: 'Terminer : Envoyer' })).toBeVisible();
+  await semaine.getByRole('button', { name: 'samedi 19 décembre, aucune tâche' }).click();
+  await expect(page.getByText('Rien de prévu ce jour-là.')).toBeVisible();
+  await page.getByRole('button', { name: 'Toutes les tâches' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Terminer : Oubliée' })).toBeVisible();
+});
+
+test('la couleur suit le statut et le type de la note', async ({ page, context }) => {
+  await preparer(page, context);
+  await aller(page, `note/${encodeURIComponent(PHOTO)}`);
+  await expect(page.locator('.couverture')).toHaveAttribute('data-t', 'projet');
+  const statut = page.getByLabel('Statut, Atelier photo');
+  await expect(statut).toHaveAttribute('data-t', 'ressource');
+  await statut.selectOption('done');
+  await expect(statut).toHaveAttribute('data-t', 'fini');
+  await aller(page, 'note/AGENTS.md');
+  await expect(page.locator('.titre')).toBeVisible();
+  await expect(page.locator('.couverture')).toHaveCount(0);
 });

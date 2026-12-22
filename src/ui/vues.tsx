@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks';
 import type { Tache } from '../coeur/md.ts';
 import { nomChamp, nomValeur } from '../coeur/proprietes.ts';
 import { jourLocal, plusJours } from '../coeur/taches.ts';
+import { estStatut, teinteStatut } from '../coeur/teintes.ts';
 import { CHOIX_VUE, nouveauType, plurielType, trier, valeur, type Affichage, type Choix, type Vue as TVue } from '../coeur/vues.ts';
 import { changerPropriete, colonnesDe, dossierPour, garderVue, modeleDe, modeles, nomDeChemin, nomNote, retirerVue, typesPresents, valeursDe, vues } from '../coffre.ts';
 import { actives, dire, direErreur, synchro, viser, type NoteLue } from '../etat.ts';
@@ -19,7 +20,6 @@ const DATE = /^\d{4}-\d\d-\d\d$/;
 // ---------- Régler une vue ----------
 const aRegler = signal<{ v: TVue | null } | null>(null);
 export const reglerVue = (v: TVue | null = null): void => void (aRegler.value = { v });
-const estStatut = (k: string) => /^(statut|status)/.test(k);
 const estDate = (k: string, type: string) => /date|echeance|prochaine|dernier|^due$/.test(k) || actives.value.some((n) => valeur(n, 'type') === type && DATE.test(valeur(n, k)));
 export function ReglerVue() {
   const x = aRegler.value;
@@ -125,7 +125,7 @@ function Kanban({ v, l, statut }: { v: TVue; l: NoteLue[]; statut: string }) {
     const ici = cols.includes(vu) ? vu : (cols.find((s) => de(s).length) ?? cols[0] ?? '');
     return (
       <div class="pile" role="region" aria-label={`Kanban ${v.nom}`}>
-        <div class="etats" role="group" aria-label="Statut affiché">{cols.map((s) => <button type="button" class="puce" key={s} aria-pressed={s === ici} onClick={() => voir(s)}>{nom(s)} <span class="att">{de(s).length}</span></button>)}</div>
+        <div class="etats" role="group" aria-label="Statut affiché">{cols.map((s) => <button type="button" class="puce" data-t={teinteStatut(s)} key={s} aria-pressed={s === ici} onClick={() => voir(s)}>{nom(s)} <span class="att">{de(s).length}</span></button>)}</div>
         <Colonne v={v} l={de(ici)} nom={ici} etats={etats} />
         {!de(ici).length && <p class="vide">Rien ici. Le bouton « … » d’une carte change son statut.</p>}
       </div>
@@ -134,7 +134,7 @@ function Kanban({ v, l, statut }: { v: TVue; l: NoteLue[]; statut: string }) {
   return (
     <div class="kanban" role="region" aria-label={`Kanban ${v.nom}`} tabIndex={0} onDragEnd={() => poserSur(null)}>
       {cols.filter((s) => !statut || s === statut).map((s) => (
-        <section key={s} class={`colonne${sur === s ? ' dessus' : ''}`} aria-label={nom(s)}
+        <section key={s} class={`colonne${sur === s ? ' dessus' : ''}`} data-t={teinteStatut(s)} aria-label={nom(s)}
           onDragOver={(e) => (e.preventDefault(), sur !== s && poserSur(s))}
           onDragLeave={(e) => void (!e.currentTarget.contains(e.relatedTarget as Node | null) && poserSur(null))}
           onDrop={(e) => {
@@ -186,7 +186,7 @@ function Calendrier({ v, l, avec, montrer }: { v: TVue; l: NoteLue[]; avec: bool
       ) : (
         <div class="cal">
           {['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'].map((j) => <span class="j" key={j}>{j}</span>)}
-          {jours.map((j) => <div key={j} class={`${j === auj ? 'auj' : ''}${j.startsWith(mois) ? '' : ' hors'}`}><span class="quantieme"><span class="sr">{leJour(j)}</span><span aria-hidden="true">{Number(j.slice(8))}</span></span>{de(j).notes.map((n) => <button type="button" key={n.chemin} data-lien={n.chemin} title={nomNote(n)} onClick={(e) => suivre(e, n.chemin)}>{nomNote(n)}</button>)}{de(j).taches.map((x) => <TacheCal key={`${x.n.chemin}|${x.t.ligne}`} {...x} />)}</div>)}
+          {jours.map((j) => <div key={j} class={`${j === auj ? 'auj' : ''}${j.startsWith(mois) ? '' : ' hors'}`}><span class="quantieme"><span class="sr">{leJour(j)}</span><span aria-hidden="true">{Number(j.slice(8))}</span></span>{de(j).notes.map((n) => <button type="button" key={n.chemin} data-t={teinteStatut(valeur(n, v.statut))} data-lien={n.chemin} title={nomNote(n)} onClick={(e) => suivre(e, n.chemin)}>{nomNote(n)}</button>)}{de(j).taches.map((x) => <TacheCal key={`${x.n.chemin}|${x.t.ligne}`} {...x} />)}</div>)}
         </div>
       )}
       {sans.length > 0 && <section class="pile" aria-label="Sans date"><h2>Sans date <span class="att">{sans.length}</span></h2><ul class="ui-card">{sansVus.map((n) => <li class="ligne sans-date" key={n.chemin}><div><LienNote chemin={n.chemin} /></div><span class="cell"><ChampPropriete n={n} cle={v.jour} annonce /></span></li>)}</ul>{suite}</section>}

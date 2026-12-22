@@ -44,7 +44,7 @@ try {
   if (ancien === null) await p.getByRole('heading', { name: 'Où sont tes notes ?' }).waitFor();
   await invoquer('ouvrir_dossier', { dossier: coffre });
   await p.reload();
-  await p.getByRole('heading', { name: 'Aujourd’hui', exact: true }).waitFor();
+  await p.getByRole('heading', { name: /^Aujourd’hui/, level: 1 }).waitFor();
   await p.waitForTimeout(6000);
   assert.deepEqual(Object.fromEntries(empreintes(coffre)), avant, 'ouvrir le coffre ne change pas un octet');
   console.log(`ok  ouverture et synchro sans un octet changé (${Object.keys(avant).length} fichiers)`);
