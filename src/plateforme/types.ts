@@ -12,8 +12,14 @@ export interface Plateforme {
   lire(chemin: string): Promise<Uint8Array | null>;
   /** `attendu` : empreinte git vue avant d'écrire, '' si le fichier ne doit pas exister. false s'il a changé. */
   ecrire(chemin: string, octets: Uint8Array, attendu: string): Promise<boolean>;
-  /** Met le fichier dans `.trash`. */
-  supprimer(chemin: string, attendu: string): Promise<boolean>;
+  /** Met le fichier dans `.trash`, sauf `sansTrace` : pour un fichier qui vient d'être recopié ailleurs, ou un fichier technique. */
+  supprimer(chemin: string, attendu: string, sansTrace?: boolean): Promise<boolean>;
+  /** Contenu de `.trash` : chemin d'origine, et moment de la suppression en millisecondes (0 si inconnu). */
+  corbeille(): Promise<{ chemin: string; quand: number }[]>;
+  /** Remet un fichier de la corbeille à sa place, ou à côté si elle est prise. Rend son chemin. */
+  restaurer(chemin: string): Promise<string>;
+  /** Supprime définitivement le contenu de `.trash`. */
+  viderCorbeille(): Promise<void>;
   synchroReglee(): Promise<boolean>;
   synchroniser(appareil: string): Promise<Bilan>;
   secret(nom: string): Promise<string>;

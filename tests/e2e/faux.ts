@@ -68,11 +68,25 @@ export const COFFRE = {
   '.obsidian/app.json': '{}',
 };
 
+/** Le même coffre, avec fiches, modèles et notes liées, pour les vues et la navigation. */
+export const COFFRE_BASE = {
+  ...COFFRE,
+  '00 SYSTEM/Templates/Projet.md': '---\ntype: projet\nstatut_projet: backlog\nclient:\necheance:\nlivrables: []\ncreated:\nupdated:\n---\n# {{title}}\n\n## Objectif\n\n## Tâches\n\n- [ ] \n',
+  '00 SYSTEM/Templates/Client.md': '---\ntype: client\nstatut_client: prospect\nprochaine_action:\n---\n# {{title}}\n\n## Contacts\n',
+  '00 SYSTEM/Templates/Daily.md': '---\ntype: journal\nperiode: daily\ncreated: {{date}}\n---\n# {{title}}\n\n## Échéances\n\n## Notes\n',
+  '30 PROJECTS/Atelier photo.md': '---\ntype: projet\nstatut_projet: todo\nclient: "[[Agence Lumio]]"\necheance: 2026-12-28\nlivrables: [Support, Quiz]\nupdated: 2026-12-01\n---\n# Atelier photo\n\n## Objectif\n\nApprendre le détourage avec [[Huiler]].\n\n## Matériel\n\n| Outil | Nombre |\n| --- | --- |\n| Appareil | 4 |\n\nFin du texte.\n',
+  '30 PROJECTS/Site vitrine.md': '---\ntype: projet\nstatut_projet: in-progress\nclient: "[[Reseau Oriel]]"\necheance: 2027-01-11\n---\n# Site vitrine\n\nRefaire la page d’accueil.\n',
+  '50 CLIENTS/Agence Lumio/Agence Lumio.md': '---\ntype: client\nstatut_client: client\nprochaine_action: 2026-12-20\n---\n# Agence Lumio\n',
+  '50 CLIENTS/Reseau Oriel/Reseau Oriel.md': '---\ntype: client\nstatut_client: prospect\n---\n# Reseau Oriel\n',
+  '80 ARCHIVES/Vieux.md': '# Vieux\n',
+  '90 JOURNAL/91 Daily/2026-12-15.md': '---\ntype: journal\n---\n# 2026-12-15\n',
+};
+
 export async function ouvrir(page: Page, hash = '', reglages: object = {}): Promise<void> {
   await page.clock.setFixedTime(new Date('2026-12-16T09:12:00+11:00'));
   await page.addInitScript((r) => {
     if (!localStorage.getItem('cortex:reglages')) localStorage.setItem('cortex:reglages', JSON.stringify(r));
-    speechSynthesis.speak = () => {};
+    if (globalThis.speechSynthesis) speechSynthesis.speak = () => {};
     HTMLMediaElement.prototype.play = async () => {};
   }, reglages);
   await page.goto(`./${hash}`);

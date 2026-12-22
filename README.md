@@ -4,16 +4,18 @@ Notes Markdown et second cerveau, avec l’IA de son choix. Sur Windows, sur le 
 
 **Ouvrir** : https://gharel.github.io/cortex/ · **Windows** : [dernière version](https://github.com/gharel/cortex/releases/latest)
 
-![Cortex sur téléphone : tâches du jour, note et graphe](docs/telephone.png)
+![Cortex sur téléphone : tâches du jour, note avec ses propriétés et projets en kanban](docs/telephone.png)
 
 ## Ce que fait Cortex
 
 - **Tes fichiers restent des fichiers.** Des `.md` dans des dossiers, lisibles par Obsidian ou n’importe quel éditeur.
 - **Capturer** du texte, une dictée, un dessin, une photo ou un lien, en deux gestes.
-- **Relier** : liens `[[entre notes]]`, notes qui citent, graphe, recherche tolérante aux fautes, avec le passage trouvé.
+- **Écrire** : la mise en forme apparaît pendant la frappe. « / » insère un titre, une tâche, un tableau ou une image, et le fichier reste du Markdown.
+- **Organiser** : propriétés à remplir, modèles, note du jour, et vues en tableau, kanban, calendrier ou galerie.
+- **Relier** : liens `[[entre notes]]`, notes qui citent, étiquettes, graphe, recherche tolérante aux fautes, avec le passage trouvé.
 - **Tâches** datées ou non, récurrentes, reportées en deux gestes, au format du plugin Tasks d’Obsidian, avec rappels.
 - **Synchroniser** par un dépôt GitHub privé. Deux passages différents sont fusionnés ; le même passage est gardé en double. Rien n’est écrasé.
-- **Assistant** au choix : Claude, OpenAI, ou un modèle local par LM Studio ou Unsloth. Il répond avec ses sources et propose des changements, que tu acceptes ou refuses. La conversation se suit d’une question à l’autre.
+- **Assistant** au choix : Claude, OpenAI, ou un modèle local par LM Studio ou Unsloth. Il répond avec ses sources, reformule ou résume dans la note, et propose des changements que tu acceptes ou refuses. La conversation se suit d’une question à l’autre.
 
 ## Commencer
 

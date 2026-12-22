@@ -65,9 +65,24 @@ fn ecrire(etat: State<'_, Etat>, chemin: String, contenu: String, attendu: Strin
     coffre::ecrire(&etat.racine()?, &chemin, &contenu, &attendu)
 }
 #[tauri::command(async)]
-fn supprimer(etat: State<'_, Etat>, chemin: String, attendu: String) -> Result<bool, String> {
+fn supprimer(etat: State<'_, Etat>, chemin: String, attendu: String, sans_trace: bool) -> Result<bool, String> {
     let _v = etat.verrou.lock().unwrap_or_else(PoisonError::into_inner);
-    coffre::supprimer(&etat.racine()?, &chemin, &attendu)
+    let racine = etat.racine()?;
+    if sans_trace { coffre::retirer(&racine, &chemin, &attendu) } else { coffre::supprimer(&racine, &chemin, &attendu) }
+}
+#[tauri::command(async)]
+fn corbeille(etat: State<'_, Etat>) -> Result<Vec<coffre::Jete>, String> {
+    coffre::corbeille(&etat.racine()?)
+}
+#[tauri::command(async)]
+fn restaurer(etat: State<'_, Etat>, chemin: String) -> Result<String, String> {
+    let _v = etat.verrou.lock().unwrap_or_else(PoisonError::into_inner);
+    coffre::restaurer(&etat.racine()?, &chemin)
+}
+#[tauri::command(async)]
+fn vider_corbeille(etat: State<'_, Etat>) -> Result<(), String> {
+    let _v = etat.verrou.lock().unwrap_or_else(PoisonError::into_inner);
+    coffre::vider(&etat.racine()?)
 }
 #[tauri::command(async)]
 fn synchro_reglee(etat: State<'_, Etat>) -> bool {
@@ -186,8 +201,8 @@ pub fn lancer() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            dossier, ouvrir_dossier, creer_dossier, lister, lire, ecrire, supprimer, synchro_reglee, synchroniser, secret, poser_secret,
-            chercher_maj, telecharger_maj, installer_maj
+            dossier, ouvrir_dossier, creer_dossier, lister, lire, ecrire, supprimer, corbeille, restaurer, vider_corbeille, synchro_reglee, synchroniser,
+            secret, poser_secret, chercher_maj, telecharger_maj, installer_maj
         ])
         .run(tauri::generate_context!())
         .expect("Cortex n'a pas pu démarrer");

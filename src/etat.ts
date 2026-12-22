@@ -1,13 +1,15 @@
 // État de l'application : notes en mémoire, écritures protégées, synchro.
 import { computed, signal } from '@preact/signals';
 import MiniSearch from 'minisearch';
-import { cheminConflit, cheminLibre, dossierDe, estNote, ignore, joindre, nomDe } from './coeur/chemins.ts';
+import { cheminConflit, cheminLibre, dossierDe, estNote, ignore, joindre, nomDe, nomFichier } from './coeur/chemins.ts';
 import { fusionner } from './coeur/fusion.ts';
-import { analyser, finDeLigne, resoudre, type Note, type Tache } from './coeur/md.ts';
+import { analyser, resoudre, type Note, type Tache } from './coeur/md.ts';
 import { empreinte, versOctets, versTexte } from './coeur/octets.ts';
+import { dossiersCites } from './coeur/modeles.ts';
 import { cocher, jourLocal, modifierTache, type Saisie } from './coeur/taches.ts';
 import { pf } from './plateforme/index.ts';
 import { reglages } from './reglages.ts';
+import { valeur } from './coeur/vues.ts';
 
 export interface NoteLue extends Note {
   texte: string;
@@ -38,7 +40,7 @@ const index = new MiniSearch<NoteLue & { id: string; nom: string }>({
   searchOptions: { prefix: (t) => t.length > 2, fuzzy: (t) => (t.length > 4 ? 0.2 : false), boost: { titre: 4, nom: 3, etiquettes: 2 } },
 });
 export function chercher(q: string, tous = true): NoteLue[] {
-  return index.search(q, { combineWith: tous ? 'AND' : 'OR' }).flatMap((r) => notes.value.get(r.id as string) ?? []);
+  return index.search(q, { combineWith: tous ? 'AND' : 'OR' }).flatMap((r) => (estModele(r.id as string) ? [] : notes.value.get(r.id as string) ?? []));
 }
 
 export interface Trouvee {
@@ -51,10 +53,46 @@ export type Morceau = { t: string; oui: boolean };
 const surligner = (t: string, mots: Set<string>): Morceau[] => t.split(/([\p{L}\p{N}]+)/u).filter(Boolean).map((x) => ({ t: x, oui: mots.has(plat(x)) }));
 /** Texte lisible d'une note : ni balises de lien, ni champs de tâche, ni signes de mise en forme. */
 export const lisible = (corps: string): string =>
-  corps.replace(/^# .*$/m, '').replace(/!?\[\[(?:[^\]|\n]*\|)?([^\]\n]*)\]\]/g, '$1').replace(/\[[a-z]+:: *[^\]]*\]/g, '').replace(/^\s*(?:#{1,6}|>|[-*+](?: \[[ xX]\])?)\s+/gm, '').replace(/[*_`|]+|-{3,}/g, ' ').replace(/\s+/g, ' ').trim();
+  corps.replace(/^# .*$/m, '').replace(/!\[\[[^\]\n]*\]\]|!\[[^\]\n]*\]\([^)\n]*\)|\[!\w+\][+-]?/g, '').replace(/\[\[(?:[^\]|\n]*\|)?([^\]\n]*)\]\]/g, '$1').replace(/\[[a-z]+:: *[^\]]*\]/g, '').replace(/^\s*(?:#{1,6}|>|[-*+](?: \[[ xX]\])?)\s+/gm, '').replace(/[*_`|]+|-{3,}/g, ' ').replace(/\s+/g, ' ').trim();
+const MOTS_VIDES = new Set('avec avoir cette comme dans depuis elle elles encore entre etre faire fait leur leurs mais meme moins notre nous plus pour quand quel quelle sans selon sera sont sous tous tout toute toutes tres votre vers voir jour note notes completer'.split(' '));
+/** Note à relier peut-être : citée par son nom sans lien, sinon celle qui partage le plus de mots peu courants. */
+export function aRelier(n: NoteLue): { n: NoteLue; raison: string } | null {
+  if (estModele(n.chemin)) return null;
+  const lies = new Set([n.chemin, ...liens.value.flatMap(([a, b]) => (a === n.chemin ? [b] : b === n.chemin ? [a] : []))]);
+  const bonnes = (x: NoteLue) => !lies.has(x.chemin) && x.chemin.includes('/') && dossierDe(x.chemin) !== boite.value && actives.value.includes(x) && valeur(x, 'type') !== 'journal';
+  const mot = (x: string) => ` ${plat(x).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  const t = lisible(n.corps);
+  const plein = mot(t);
+  const citee = actives.value.find((x) => bonnes(x) && nomDe(x.chemin).length > 4 && plein.includes(mot(nomDe(x.chemin))));
+  if (citee) return { n: citee, raison: 'Ta note cite son nom, sans lien.' };
+  const compte = new Map<string, number>();
+  const ecrit = new Map<string, string>();
+  for (const x of `${n.titre} ${n.titre} ${t}`.match(/[\p{L}]{4,}/gu) ?? []) {
+    const m = plat(x);
+    if (MOTS_VIDES.has(m)) continue;
+    compte.set(m, (compte.get(m) ?? 0) + 1);
+    if (!ecrit.has(m)) ecrit.set(m, x.toLowerCase());
+  }
+  const mots = [...compte].sort((a, b) => b[1] - a[1]).slice(0, 24).map(([m]) => m);
+  if (mots.length < 4) return null;
+  const r = index.search(mots.join(' '), { combineWith: 'OR', prefix: false, fuzzy: false }).slice(0, 12);
+  for (const x of r) {
+    const v = notes.value.get(x.id as string);
+    const communs = mots.filter((m) => x.terms.includes(m)).sort((a, b) => b.length - a.length);
+    if (v && bonnes(v) && communs.length >= 4) return { n: v, raison: `Mots en commun : ${communs.slice(0, 4).map((m) => ecrit.get(m)).join(', ')}.` };
+  }
+  return null;
+}
+/** Dossier où sont rangées les notes qui ressemblent le plus à celle-ci. */
+export function dossierProbable(n: NoteLue): string | null {
+  const q = `${n.titre} ${n.corps.slice(0, 400)}`.replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((m) => m.length > 3 && !MOTS_VIDES.has(plat(m))).join(' ');
+  const x = q && chercher(q, false).find((y) => y !== n && dossierDe(y.chemin) && dossierDe(y.chemin) !== boite.value && actives.value.includes(y) && !y.chemin.startsWith(`${journal.value}/`));
+  return x ? dossierDe(x.chemin) : null;
+}
+
 /** Résultats avec le passage où se trouvent les mots cherchés. */
 export function trouver(q: string, max: number): { total: number; liste: Trouvee[] } {
-  const r = index.search(q, { combineWith: 'AND' });
+  const r = index.search(q, { combineWith: 'AND' }).filter((x) => !estModele(x.id as string));
   return {
     total: r.length,
     liste: r.slice(0, max).flatMap((x) => {
@@ -66,7 +104,7 @@ export function trouver(q: string, max: number): { total: number; liste: Trouvee
       for (const m of t.matchAll(/[\p{L}\p{N}]+/gu)) if (mots.has(plat(m[0]))) { i = m.index; break; }
       const debut = i < 45 ? 0 : t.lastIndexOf(' ', i - 35) + 1;
       const passage = i < 0 ? '' : `${debut ? '… ' : ''}${t.slice(debut, debut + 130)}${t.length > debut + 130 ? '…' : ''}`;
-      return [{ n, titre: surligner(nomDe(n.chemin), mots), extrait: surligner(passage, mots) }];
+      return [{ n, titre: surligner(nomFichier(n.titre).toLowerCase() === nomFichier(nomDe(n.chemin)).toLowerCase() ? n.titre : nomDe(n.chemin), mots), extrait: surligner(passage, mots) }];
     }),
   };
 }
@@ -81,7 +119,7 @@ export const viserMedia = (cible: string): string | undefined => {
 export const liens = computed(() => {
   const r: [string, string][] = [];
   for (const n of notes.value.values())
-    for (const l of n.liens) {
+    for (const l of estModele(n.chemin) ? [] : n.liens) {
       const c = resoudre(l, chemins.value);
       if (c && c !== n.chemin) r.push([n.chemin, c]);
     }
@@ -90,11 +128,21 @@ export const liens = computed(() => {
 export const dossiers = computed(() => {
   const r = new Set<string>();
   for (const c of fichiers.value.keys()) if (!c.startsWith('.')) for (let d = dossierDe(c); d; d = dossierDe(d)) r.add(d);
+  // Git ne garde pas les dossiers vides : ceux que citent les consignes du coffre restent proposés.
+  for (const c of dossiersCites(notes.value.get('AGENTS.md')?.texte ?? '')) for (let d = c; d; d = dossierDe(d)) r.add(d);
   return [...r].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
 });
-export const DOSSIERS_NEUFS = ['À trier', 'Projets', 'Domaines', 'Ressources', 'Archives'];
-export const boite = computed(() => reglages.value.boite || dossiers.value.find((d) => /(^|[\s/])(inbox|[àa] trier)$/i.test(d.normalize('NFC'))) || 'À trier');
-/** Note où vont les tâches ajoutées depuis l'écran Aujourd'hui. */
+export const DOSSIERS_NEUFS = ['À trier', 'Projets', 'Clients', 'Ressources', 'Archives', 'Journal'];
+const nomme = (re: RegExp) => dossiers.value.find((d) => re.test(d.normalize('NFC')));
+export const boite = computed(() => reglages.value.boite || nomme(/(^|[\s/])(inbox|[àa] trier)$/i) || 'À trier');
+export const archives = computed(() => reglages.value.archives || nomme(/(^|[\s/])archives?$/i) || 'Archives');
+export const journal = computed(() => reglages.value.journal || nomme(/(^|[\s/])(daily|quotidien)$/i) || nomme(/(^|[\s/])journal$/i) || 'Journal');
+export const dossierModeles = computed(() => reglages.value.modeles || nomme(/(^|[\s/])(templates?|mod[eè]les)$/i) || '');
+const dans = (c: string, d: string) => d !== '' && c.startsWith(`${d}/`);
+export const estModele = (c: string): boolean => dans(c, dossierModeles.value);
+/** Notes vivantes : ni modèle, ni archive. Seules à compter pour les tâches, les rappels et les vues. */
+export const actives = computed(() => [...notes.value.values()].filter((n) => !estModele(n.chemin) && !dans(n.chemin, archives.value)));
+/** Note où allaient les tâches ajoutées depuis Aujourd'hui avant la 1.0.0. */
 export const NOTE_TACHES = 'Taches';
 // La note d'accueil du dossier (« Inbox.md » dans « 10 INBOX ») et celle des tâches ne sont pas à trier.
 export const aTrier = computed(() => {
@@ -103,7 +151,13 @@ export const aTrier = computed(() => {
     .sort((a, b) => a.titre.localeCompare(b.titre, 'fr', { numeric: true }));
 });
 const modifs = signal<string[]>([]);
-export const recentes = computed(() => modifs.value.flatMap((c) => notes.value.get(c) ?? []).slice(0, 6));
+/** Modifiées sur cet appareil, puis selon la date qu'elles portent. */
+export const recentes = computed(() => {
+  const ici = modifs.value.flatMap((c) => notes.value.get(c) ?? []);
+  const date = (n: NoteLue) => valeur(n, 'updated') || valeur(n, 'created') || valeur(n, 'date');
+  const autres = actives.value.filter((n) => date(n) && !ici.includes(n)).sort((a, b) => date(b).localeCompare(date(a)));
+  return [...ici.filter((n) => actives.value.includes(n)), ...autres].filter((n) => dossierDe(n.chemin) !== boite.value).slice(0, 8);
+});
 try {
   modifs.value = JSON.parse(localStorage.getItem('cortex:recentes') ?? '[]') as string[];
 } catch {
@@ -204,16 +258,29 @@ export const ecrireMedia = (dossier: string, nom: string, octets: Uint8Array): P
 export const supprimer = (chemin: string): Promise<void> =>
   enFile(async () => {
     const o = await pf.lire(chemin);
-    if (o && !(await pf.supprimer(chemin, await empreinte(o)))) throw new Error('Le fichier vient de changer : il n’a pas été supprimé.');
+    if (o && !(await pf.supprimer(chemin, await empreinte(o), chemin.startsWith('.cortex/')))) throw new Error('Le fichier vient de changer : il n’a pas été supprimé.');
     await relire();
     bientot();
   });
 
-/** Supprime une note, avec retour possible tant que le message est affiché. */
-export async function supprimerNote(n: NoteLue): Promise<void> {
+/** Remet un fichier de la corbeille à sa place. Rend son chemin. */
+export const restaurer = (chemin: string): Promise<string> =>
+  enFile(async () => {
+    const c = await pf.restaurer(chemin);
+    await relire();
+    bientot();
+    return c;
+  });
+/** Met une note à la corbeille, avec retour possible tant que le message est affiché. */
+export async function supprimerNote(n: NoteLue, retour?: (chemin: string) => void): Promise<void> {
+  const avant = new Set((await pf.corbeille()).map((x) => x.chemin));
   await supprimer(n.chemin);
-  dire('Note supprimée.', { action: { nom: 'Annuler', faire: () => void creerNote(dossierDe(n.chemin), nomDe(n.chemin), n.texte).catch(direErreur) } });
+  const jetee = (await pf.corbeille()).find((x) => !avant.has(x.chemin))?.chemin ?? n.chemin;
+  surDeplacement.forEach((f) => f(n.chemin, null));
+  dire('Note dans la corbeille.', { action: { nom: 'Annuler', faire: () => void restaurer(jetee).then(async (c) => retour?.(c === n.chemin ? c : await deplacer(c, n.chemin)), direErreur) } });
 }
+/** Prévenus quand une note change de chemin, ou disparaît (null) : onglets, favoris. */
+export const surDeplacement = new Set<(de: string, vers: string | null) => void>();
 
 /** Déplace ou renomme une note, puis met à jour les liens qui ne la trouveraient plus. */
 export async function deplacer(de: string, vers: string): Promise<string> {
@@ -224,14 +291,15 @@ export async function deplacer(de: string, vers: string): Promise<string> {
     const libre = de.toLowerCase() === vers.toLowerCase() ? vers : cheminLibre(vers, pris);
     // La nouvelle note est écrite avant que l'ancienne parte : une coupure laisse un double, jamais un trou.
     if (!(await pf.ecrire(libre, versOctets(n.texte), ''))) throw new Error('Un fichier porte déjà ce nom.');
-    if (!(await pf.supprimer(de, n.sha))) {
-      await pf.supprimer(libre, n.sha);
+    if (!(await pf.supprimer(de, n.sha, true))) {
+      await pf.supprimer(libre, n.sha, true);
       throw new Error('La note vient de changer : réessaie.');
     }
     await relire();
     bientot();
     return libre;
   });
+  surDeplacement.forEach((f) => f(de, arrivee));
   for (const c of citent) {
     const chemin = c.chemin === de ? arrivee : c.chemin;
     const texte = notes.value.get(chemin)?.texte;
@@ -267,13 +335,6 @@ export async function changerTache(chemin: string, t: Tache, s: Saisie | null): 
   if (texte === n.texte) return;
   const ecrit = await ecrireNote(chemin, texte, n.texte);
   dire(s ? 'Tâche modifiée.' : 'Tâche supprimée.', { action: { nom: 'Annuler', faire: () => void ecrireNote(chemin, n.texte, ecrit).catch(direErreur) } });
-}
-
-export async function ajouterTache(ligne: string): Promise<void> {
-  const chemin = joindre(boite.value, `${NOTE_TACHES}.md`);
-  const n = notes.value.get(chemin);
-  if (n) await ecrireNote(chemin, `${n.texte.trimEnd()}\n${ligne}\n`.replace(/\r?\n/g, finDeLigne(n.texte)), n.texte);
-  else await creerNote(boite.value, NOTE_TACHES, `# Tâches\n\n${ligne}\n`);
 }
 
 // ---------- JSON partagé entre appareils (.cortex) ----------

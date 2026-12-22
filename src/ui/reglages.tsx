@@ -1,54 +1,80 @@
 import type { ComponentChildren } from 'preact';
+import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { acces, lireCles, manque, moteurDe } from '../assistant.ts';
 import { listerModeles, MOTEURS, nomModele, type IdMoteur, type Moteur } from '../coeur/ia.ts';
 import { estNote } from '../coeur/chemins.ts';
-import { boite, dire, direErreur, dossiers, DOSSIERS_NEUFS, fichiers, lancerSynchro, notes, ouvert, relire, synchro } from '../etat.ts';
+import { archives, boite, creerNote, dire, direErreur, dossierModeles, dossiers, DOSSIERS_NEUFS, fichiers, journal, lancerSynchro, notes, ouvert, relire, synchro } from '../etat.ts';
 import { abonnerMaj, appliquerMaj, etatMaj, majOccupee, rechercherMaj, TEXTES_MAJ } from '../maj.ts';
 import { chercherMajWindows, installerMajWindows, majWindows } from '../maj-windows.ts';
 import { pf } from '../plateforme/index.ts';
-import { relier } from '../rappels.ts';
+import { activerRappels, relier } from '../rappels.ts';
 import { regler, reglages, type Reglages as TReglages } from '../reglages.ts';
-import { aller, heureLisible, Icone, route, touche, type NomIcone } from './commun.tsx';
+import { aller, heureLisible, Icone, lisibleChemin, ouvrirNote, route, touche, type NomIcone } from './commun.tsx';
 
 /** Champ secret : la valeur enregistrée n'est jamais réaffichée. */
-function Secret({ nom, titre, aide, change }: { nom: string; titre: string; aide?: string; change?: () => void }) {
+function Secret({ nom, titre, aide, change, verifier }: { nom: string; titre: string; aide?: string; change?: () => void; verifier?: () => Promise<string> }) {
   const [v, poser] = useState('');
   const [present, poserPresent] = useState(false);
   useEffect(() => void pf.secret(nom).then((s) => poserPresent(Boolean(s))), [nom]);
-  const garder = (x: string) => void pf.poserSecret(nom, x.trim()).then(() => {
-    poser('');
-    poserPresent(Boolean(x.trim()));
-    dire(x.trim() ? 'Enregistré.' : 'Effacé.');
-    void lireCles();
-    change?.();
-  }, direErreur);
+  const [occupe, poserOccupe] = useState(false);
+  const garder = async (x: string) => {
+    poserOccupe(true);
+    try {
+      const avant = verifier ? await pf.secret(nom) : '';
+      await pf.poserSecret(nom, x.trim());
+      if (x.trim() && verifier) {
+        const refus = await verifier();
+        if (refus) {
+          await pf.poserSecret(nom, avant);
+          return dire(refus, { erreur: true });
+        }
+      }
+      poser('');
+      poserPresent(Boolean(x.trim()));
+      if (!verifier || !x.trim()) dire(x.trim() ? 'Enregistré.' : 'Effacé.');
+      change?.();
+    } catch (e) {
+      direErreur(e);
+    } finally {
+      poserOccupe(false);
+      void lireCles();
+    }
+  };
   return (
-    <form class="ui-field" onSubmit={(e) => (e.preventDefault(), v.trim() && garder(v))}>
+    <form class="ui-field" onSubmit={(e) => (e.preventDefault(), void (v.trim() && garder(v)))}>
       <label class="ui-label" for={`s-${nom}`}>{titre}</label>
       <div class="rang serre"><input class="ui-input" id={`s-${nom}`} type="password" autocomplete="off" placeholder={present ? 'Enregistré' : ''} value={v} onInput={(e) => poser(e.currentTarget.value)} />
-        {present && !v ? <button type="button" class="ui-btn ui-btn--outline" onClick={() => garder('')}>Effacer</button> : <button class="ui-btn" disabled={!v.trim()}>Enregistrer</button>}</div>
+        {present && !v ? <button type="button" class="ui-btn ui-btn--outline" onClick={() => void garder('')}>Effacer</button> : <button class="ui-btn" disabled={!v.trim() || occupe}>{occupe && verifier ? 'Vérification…' : 'Enregistrer'}</button>}</div>
       {aide && <p class="ui-field__description">{aide}</p>}
     </form>
   );
 }
 
+/** Toujours proposés pour Claude, avant même d'avoir lu la liste du compte. */
+const CONSEILS: Record<string, string> = { 'claude-opus-5-6': 'conseillé', 'claude-sonnet-5-6': 'plus rapide', 'claude-haiku-5-5': 'moins cher' };
+const listes = signal<Partial<Record<IdMoteur, string[]>>>({});
 function UnMoteur({ m }: { m: Moteur }) {
   const r = reglages.value.moteurs[m.id];
   const v = moteurDe(m.id);
-  const [modeles, poserModeles] = useState<string[]>([]);
+  const modeles = [...new Set([...(m.id === 'claude' ? Object.keys(CONSEILS) : []), ...(v.modele ? [v.modele] : []), ...(listes.value[m.id] ?? [])])];
   const [etat, poserEtat] = useState<{ ok: boolean; t: string } | null>(null);
   const poser = (x: { url?: string; modele?: string }) => regler({ moteurs: { ...reglages.value.moteurs, [m.id]: { ...r, ...x } } });
-  const tester = async () => {
+  /** Rend le message d'un refus de clé, sinon une chaîne vide : un service injoignable ne condamne pas la clé. */
+  const tester = async (neuve = false): Promise<string> => {
     poserEtat({ ok: true, t: 'Connexion…' });
     try {
       const l = await listerModeles(await acces(m.id));
-      poserModeles(l);
+      listes.value = { ...listes.value, [m.id]: l };
       if (!v.modele && l.length === 1) poser({ modele: l[0]! });
-      poserEtat({ ok: true, t: l.length ? `Connecté : ${l.length} modèle${l.length > 1 ? 's' : ''} disponible${l.length > 1 ? 's' : ''}.` : 'Connecté, mais aucun modèle n’est chargé.' });
+      poserEtat({ ok: true, t: l.length ? `${neuve ? 'Clé acceptée' : 'Connecté'} : ${l.length} modèle${l.length > 1 ? 's' : ''} disponible${l.length > 1 ? 's' : ''}.` : 'Connecté, mais aucun modèle n’est chargé.' });
     } catch (e) {
-      poserEtat({ ok: false, t: e instanceof Error ? e.message : String(e) });
+      const t = e instanceof Error ? e.message : String(e);
+      const refus = /refuse/.test(t);
+      poserEtat({ ok: false, t: neuve ? (refus ? t : `Clé enregistrée, mais pas vérifiée. ${t}`) : t });
+      if (refus) return t;
     }
+    return '';
   };
   return (
     <details class="moteur" open={sessionStorage.getItem('cortex:ia') === m.id}>
@@ -56,23 +82,41 @@ function UnMoteur({ m }: { m: Moteur }) {
       <div class="pile espace">
         {m.local && pf.genre === 'web' && <p class="att">Ce serveur tourne sur ton PC. Depuis un autre appareil, les demandes passent par l’application Windows.</p>}
         {m.local && <label class="ui-field"><span class="ui-label">Adresse</span><input class="ui-input" type="url" value={v.url} onChange={(e) => poser({ url: e.currentTarget.value.trim() })} /></label>}
-        <Secret nom={m.id} titre={m.local ? 'Clé (si le serveur en demande une)' : 'Clé d’accès'} {...(!m.local && { aide: pf.genre === 'web' ? 'Chiffrée sur cet appareil, envoyée seulement à ce service. Fixe un plafond de dépense chez ce service.' : 'Gardée dans le coffre de Windows, envoyée seulement à ce service.' })} />
-        <label class="ui-field"><span class="ui-label">Modèle</span><input class="ui-input" list={`l-${m.id}`} value={v.modele} placeholder="Teste la connexion pour voir la liste" onChange={(e) => poser({ modele: e.currentTarget.value.trim() })} /><datalist id={`l-${m.id}`}>{modeles.map((x) => <option key={x} value={x} />)}</datalist></label>
+        <Secret nom={m.id} verifier={() => tester(true)} titre={m.local ? 'Clé (si le serveur en demande une)' : 'Clé d’accès'} {...(!m.local && { aide: pf.genre === 'web' ? 'Vérifiée dès que tu l’enregistres. Chiffrée sur cet appareil, envoyée seulement à ce service. Fixe un plafond de dépense chez lui.' : 'Vérifiée dès que tu l’enregistres. Gardée dans le coffre de Windows, envoyée seulement à ce service.' })} />
+        <label class="ui-field"><span class="ui-label">Modèle</span><select class="ui-select" value={v.modele} onChange={(e) => poser({ modele: e.currentTarget.value })}>{!v.modele && <option value="">{modeles.length ? 'À choisir' : 'Teste la connexion pour voir la liste'}</option>}{modeles.map((x) => <option key={x} value={x}>{nomModele(x)}{m.id === 'claude' && CONSEILS[x] && ` (${CONSEILS[x]})`}</option>)}</select></label>
         <div class="rang"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onClick={() => void tester()}>Tester la connexion</button>{etat && <span role="status" class={etat.ok ? 'att' : 'retard'}>{etat.t}</span>}</div>
       </div>
     </details>
   );
 }
 
+// Le code commun vouvoie ; Cortex tutoie partout.
+const TEXTES: typeof TEXTES_MAJ = { ...TEXTES_MAJ, 'a-jour': 'Tu as la dernière version.', 'hors-ligne': 'Pas de connexion. Réessaie une fois en ligne.', echec: 'La recherche a échoué. Réessaie dans un instant.' };
 function MiseAJour() {
   const [web, poser] = useState(etatMaj);
   useEffect(() => abonnerMaj(() => poser(etatMaj())), []);
   const windows = pf.genre === 'windows';
   const etat = windows ? majWindows.value.etat : web;
   const [rechercher, appliquer] = windows ? [() => chercherMajWindows(true), installerMajWindows] : [rechercherMaj, appliquerMaj];
-  return <div class="rang"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" aria-disabled={majOccupee(etat)} onClick={() => void (etat === 'prete' ? appliquer() : rechercher())}>{etat === 'prete' ? (windows ? 'Redémarrer pour mettre à jour' : 'Mettre à jour') : 'Rechercher une mise à jour'}</button><span class="att" role="status">{TEXTES_MAJ[etat]}</span></div>;
+  return <div class="rang"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" aria-disabled={majOccupee(etat)} onClick={() => void (etat === 'prete' ? appliquer() : rechercher())}>{etat === 'prete' ? (windows ? 'Redémarrer pour mettre à jour' : 'Mettre à jour') : 'Rechercher une mise à jour'}</button><span class="att" role="status">{TEXTES[etat]}</span></div>;
 }
 
+const CONSIGNES = '# Consignes de l’assistant\n\n- Réponses courtes, en français.\n- Zéro invention : une information manquante s’écrit « À compléter ».\n- Un élément à trier va dans la fiche qu’il complète ; sinon, il a sa propre note.\n';
+function Organisation() {
+  const r = reglages.value;
+  const choix: ['boite' | 'archives' | 'journal' | 'modeles', string, string][] = [['boite', 'Captures et notes à trier', boite.value], ['archives', 'Archives', archives.value], ['journal', 'Notes du jour', journal.value], ['modeles', 'Modèles', dossierModeles.value]];
+  const agents = notes.value.has('AGENTS.md');
+  return (
+    <div class="ui-card"><div><h2>Coffre</h2><p class="att">Cortex reprend l’organisation de tes notes. Change un dossier s’il s’est trompé.</p></div>
+      {choix.map(([k, nom, vu]) => (
+        <label class="ui-field" key={k}><span class="ui-label">{nom}</span>
+          <select class="ui-select" value={r[k]} onChange={(e) => regler({ [k]: e.currentTarget.value })}><option value="">{r[k] ? 'Reconnaître tout seul' : vu ? `${lisibleChemin(vu)} (reconnu)` : 'Modèles fournis par Cortex'}</option>{[...new Set([...(r[k] ? [r[k]] : []), ...(dossiers.value.length ? dossiers.value : DOSSIERS_NEUFS)])].map((d) => <option key={d} value={d}>{lisibleChemin(d)}</option>)}</select></label>
+      ))}
+      <div class="ligne"><div>Consignes de l’assistant<p class="att">{agents ? 'Lues dans AGENTS.md à chaque demande.' : 'Écris dans AGENTS.md comment ranger et rédiger : l’assistant le lit à chaque demande.'}</p></div>
+        <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onClick={() => (agents ? ouvrirNote('AGENTS.md') : void creerNote('', 'AGENTS', CONSIGNES).then(ouvrirNote, direErreur))}>{agents ? 'Ouvrir' : 'Créer'}</button></div>
+    </div>
+  );
+}
 function Coffre() {
   const r = reglages.value;
   const s = synchro.value;
@@ -95,7 +139,6 @@ function Coffre() {
         </>
       )}
       {s.etat !== 'non' && <div><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" disabled={s.etat === 'cours'} onClick={() => void lancerSynchro()}>Synchroniser</button></div>}
-      <label class="ui-field"><span class="ui-label">Dossier « À trier »</span><select class="ui-select" value={r.boite} onChange={(e) => regler({ boite: e.currentTarget.value })}><option value="">Automatique{!r.boite && ` (${boite.value})`}</option>{(dossiers.value.length ? dossiers.value : DOSSIERS_NEUFS).map((d) => <option key={d}>{d}</option>)}</select></label>
       <label class="ui-field"><span class="ui-label">Nom de cet appareil</span><input class="ui-input" value={r.appareil} onChange={(e) => regler({ appareil: e.currentTarget.value.trim() || 'Appareil' })} /></label>
       {pf.genre === 'web' && <details><summary>Réglage avancé</summary><div><label class="ui-field"><span class="ui-label">Branche du dépôt</span><input class="ui-input" autocapitalize="none" spellcheck={false} value={r.branche} onChange={(e) => regler({ branche: e.currentTarget.value.trim() || 'main' })} /></label></div></details>}
     </div>
@@ -104,23 +147,16 @@ function Coffre() {
 
 function Rappels() {
   const r = reglages.value;
-  const activer = async (oui: boolean) => {
-    if (oui && !(await pf.permissionNotifier())) {
-      regler({ rappels: false });
-      throw new Error('Les notifications sont refusées : autorise-les dans les réglages du système. Sur iPhone, ajoute d’abord Cortex à l’écran d’accueil.');
-    }
-    regler({ rappels: oui });
-  };
   return (
     <div class="ui-card"><h2>Rappels</h2>
-      <div class="ligne"><div><label for="r-actifs">Notifications sur cet appareil</label><p class="att">{pf.genre === 'windows' ? 'Tant que Cortex tourne, fenêtre fermée comprise.' : 'Cortex ouvert. Application fermée, il faut un relais.'}</p></div><input class="ui-switch" id="r-actifs" type="checkbox" role="switch" checked={r.rappels} onChange={(e) => void activer(e.currentTarget.checked).catch(direErreur)} /></div>
+      <div class="ligne"><div><label for="r-actifs">Notifications sur cet appareil</label><p class="att">{pf.genre === 'windows' ? 'Tant que Cortex tourne, fenêtre fermée comprise.' : 'Cortex te prévient à l’heure dite, tant qu’il est ouvert.'}</p></div><input class="ui-switch" id="r-actifs" type="checkbox" role="switch" checked={r.rappels} onChange={(e) => void activerRappels(e.currentTarget.checked).catch(direErreur)} /></div>
       <label class="ui-field"><span class="ui-label">Heure des échéances sans heure</span><input class="ui-input" type="time" value={r.heureRappel} onChange={(e) => e.currentTarget.value && regler({ heureRappel: e.currentTarget.value })} /></label>
-      <details><summary>{pf.genre === 'web' ? 'Être prévenu application fermée' : 'Prévenir aussi le téléphone'}</summary>
+      <details><summary>{pf.genre === 'web' ? 'Être prévenu quand Cortex est fermé' : 'Prévenir aussi le téléphone'}</summary>
           <div class="pile espace">
-            <p class="att">Un petit programme gratuit sur ton compte Cloudflare, le relais, réveille le téléphone à l’heure dite. Il ne reçoit que des heures, jamais le texte des tâches.</p>
+            <p class="att">Il faut installer un petit programme gratuit, le relais, sur ton compte Cloudflare. Il ne reçoit que les heures, jamais le texte de tes tâches. Compte dix minutes.</p>
             <label class="ui-field"><span class="ui-label">Adresse du relais</span><input class="ui-input" type="url" placeholder="https://" value={r.relais} onChange={(e) => regler({ relais: e.currentTarget.value.trim() })} /></label>
             <Secret nom="relais" titre="Mot de passe du relais" />
-            <div class="rang"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" disabled={!r.relais} onClick={() => void (pf.genre === 'web' ? activer(true) : Promise.resolve()).then(relier).then(() => dire('Cet appareil est relié au relais.'), direErreur)}>Relier cet appareil</button><button type="button" class="lien" onClick={() => pf.ouvrirLien('https://github.com/gharel/cortex/blob/main/docs/RELAIS.md')}>Installer le relais</button></div>
+            <div class="rang"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" disabled={!r.relais} onClick={() => void (pf.genre === 'web' ? activerRappels(true) : Promise.resolve()).then(relier).then(() => dire('Cet appareil est relié au relais.'), direErreur)}>Relier cet appareil</button><button type="button" class="lien" onClick={() => pf.ouvrirLien('https://github.com/gharel/cortex/blob/main/docs/RELAIS.md')}>Installer le relais</button></div>
           </div>
       </details>
     </div>
@@ -141,12 +177,16 @@ function Dictee() {
     </div>
   );
 }
-const RACCOURCIS: [string, string][] = [['K', 'Chercher une note'], ['N', 'Nouvelle note'], ['E', 'Lire ou modifier la note ouverte'], ['B', 'Mettre en gras'], ['S', 'Enregistrer tout de suite (sinon, c’est automatique)']];
-const Raccourcis = () => <div class="ui-card"><h2>Raccourcis clavier</h2><dl class="props">{RACCOURCIS.map(([k, t]) => <><dt><kbd>{touche(k)}</kbd></dt><dd>{t}</dd></>)}</dl></div>;
+const RACCOURCIS: [string, string][] = [
+  [touche('K'), 'Chercher une note ou une action'], [touche('N'), 'Nouvelle note'], [touche('J'), 'Note du jour'], ['/', 'Insérer un bloc, dans une note'], ['[[', 'Lier une autre note'],
+  [touche('B'), 'Gras'], [touche('I'), 'Italique'], [touche('F'), 'Chercher dans la note'], ['Alt + ↑ ou ↓', 'Déplacer le bloc'], ['Ctrl + Entrée', 'Ouvrir le lien sous le curseur'], ['Ctrl + clic', 'Ouvrir un lien à côté'],
+];
+const Raccourcis = () => <div class="ui-card"><h2>Raccourcis clavier</h2><dl class="touches">{RACCOURCIS.map(([k, t]) => <><dt><kbd>{k}</kbd></dt><dd>{t}</dd></>)}</dl></div>;
 const Version = () => <div class="ui-card"><h2>Version</h2><p class="att">Cortex {__VERSION__}</p><MiseAJour />{pf.genre === 'windows' && <p><button type="button" class="lien" onClick={() => pf.ouvrirLien('https://github.com/gharel/cortex/releases')}>Voir les versions</button></p>}</div>;
 
 const PARTIES: { id: string; nom: string; icone: NomIcone; etat: () => string; vue: () => ComponentChildren; clavier?: boolean }[] = [
-  { id: 'notes', nom: 'Notes et synchro', icone: 'folder', vue: () => <Coffre />, etat: () => ({ non: 'Synchro non activée', cours: 'Synchronisation…', ok: 'Synchronisées', 'hors-ligne': 'Hors ligne', echec: 'La synchro a échoué' })[synchro.value.etat] },
+  { id: 'notes', nom: 'Notes et synchro', icone: 'cloud-check', vue: () => <Coffre />, etat: () => ({ non: 'Synchro non activée', cours: 'Synchronisation…', ok: 'Synchronisées', 'hors-ligne': 'Hors ligne', echec: 'La synchro a échoué' })[synchro.value.etat] },
+  { id: 'coffre', nom: 'Coffre', icone: 'folder', vue: () => <Organisation />, etat: () => 'Dossiers et consignes' },
   { id: 'ia', nom: 'IA', icone: 'sparkles', vue: () => <Ia />, etat: () => (manque(reglages.value.moteur) ? 'À régler' : nomModele(moteurDe(reglages.value.moteur).modele)) },
   { id: 'dictee', nom: 'Dictée', icone: 'mic', vue: () => <Dictee />, etat: () => ({ non: 'Transcription désactivée ici', appareil: 'Transcrite sur cet appareil', openai: 'Transcrite par OpenAI' })[reglages.value.transcription] },
   { id: 'rappels', nom: 'Rappels', icone: 'bell', vue: () => <Rappels />, etat: () => (reglages.value.rappels ? 'Activés' : 'Désactivés') },
@@ -160,7 +200,7 @@ export function Reglages() {
   const p = PARTIES.find((x) => x.id === mode);
   const vue = p ?? PARTIES[0]!;
   return (
-    <section class={`ecran reglages${p ? ' lit' : ''}`}>
+    <div class="scene"><section class={`ecran reglages${p ? ' lit' : ''}`}>
       <div class="sommaire">
         <h1>Réglages</h1>
         <nav class="arbre" aria-label="Parties des réglages">
@@ -173,7 +213,7 @@ export function Reglages() {
         <button type="button" class="ui-btn ui-btn--ghost ui-btn--sm retour" onClick={() => aller('reglages')}><Icone nom="arrow-left" />Réglages</button>
         {vue.vue()}
       </div>
-    </section>
+    </section></div>
   );
 }
 export type { IdMoteur };

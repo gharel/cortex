@@ -40,12 +40,21 @@ Windows applique les mêmes règles avec la commande `git` (`src-tauri/src/synch
 - Son, dessin (`.svg`) et photo : fichiers à côté de la note, intégrés par `![[fichier]]`. Les photos sont réduites à 2 000 px et perdent leur position GPS.
 - Tâche : `- [ ] Titre [due:: 2026-12-18] [repeat:: every week]`, format Dataview lu par Tasks. Les symboles 📅 et 🔁 sont lus aussi.
 - Heure de rappel, propre à Cortex : `[rappel:: 2026-12-18T08:00]`.
-- `.cortex/` : propositions de l’assistant, demandes du téléphone au PC, tâches planifiées.
+- `.cortex/` : propositions de l’assistant, demandes du téléphone au PC, automatisations, favoris.
+
+## Éditeur, propriétés et vues
+
+- Le fichier reste la seule source. L’éditeur (`src/ui/ecriture.ts`) habille le texte Markdown sans le réécrire : la ligne du curseur montre ses marques, les autres leur rendu. Une modification ne touche que les lignes visées.
+- L’en-tête et le titre sont tenus à part du corps (`separer`, `src/coeur/md.ts`) et montrés comme un formulaire. `src/coeur/proprietes.ts` change une propriété sans toucher aux autres lignes, commentaires compris.
+- Une vue réunit les notes d’un même `type`. Ses filtres et son tri sont gardés dans les réglages de l’appareil, pas dans le coffre.
+- Les dossiers des captures, des archives, des notes du jour et des modèles sont reconnus à leur nom, et réglables. Les modèles acceptent `{{title}}`, `{{date}}` et `{{time}}`.
+- Une note supprimée va dans `.trash`, comme dans Obsidian, sur l’appareil où elle a été supprimée. Une note déplacée n’y laisse pas de copie.
 
 ## Assistant
 
 - Le contenu des notes est transmis comme donnée, entre balises, avec la consigne de ne pas l’exécuter. Si le coffre contient `AGENTS.md`, il sert de règles.
-- L’assistant ne sait ni supprimer ni écrire. Sa réponse est vérifiée : une opération sur une note non fournie fait refuser l’ensemble.
+- L’assistant n’écrit rien sans accord. Il peut proposer de mettre à la corbeille une note à trier dont il a repris le contenu, jamais une autre. Sa réponse est vérifiée : une opération sur une note non fournie fait refuser l’ensemble.
+- Dans une note, son texte s’affiche à côté du passage, et ne le remplace qu’après « Accepter ».
 - Une proposition acceptée est fusionnée avec la note si elle a changé entre-temps.
 - Seules les notes réellement fournies au modèle peuvent être citées comme sources.
 

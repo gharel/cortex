@@ -1,12 +1,16 @@
-// Demandes à l'IA, propositions à valider, tâches planifiées. Rien n'est écrit dans les notes sans accord.
+// Demandes à l'IA, propositions à valider, automatisations. Rien n'est écrit dans les notes sans accord.
 import { computed, effect, signal } from '@preact/signals';
 import { dossierDe, nomDe } from './coeur/chemins.ts';
 import {
-  ACTIONS, demandeProposition, demander, demandeQuestion, ErreurIA, lireProposition, MOTEURS, texteAccepte,
-  type Acces, type Action, type Extrait, type IdMoteur, type Moteur, type Precedent, type Proposition,
+  ACTIONS, demandeProposition, demander, demandeQuestion, demandeSurPlace, ErreurIA, lireProposition, lireSurPlace, MOTEURS, nomModele, texteAccepte,
+  type Acces, type Action, type Extrait, type IdMoteur, type Moteur, type Precedent, type Proposition, type SurPlace,
 } from './coeur/ia.ts';
+import { finDeLigne } from './coeur/md.ts';
+import { champsDe } from './coeur/proprietes.ts';
 import { jourLocal, plusJours } from './coeur/taches.ts';
-import { aTrier, boite, chercher, creerNote, deplacer, dire, dossiers, ecrireJson, ecrireNote, fichiers, lireJson, notes, supprimer, viser } from './etat.ts';
+import { valeur } from './coeur/vues.ts';
+import { cheminDuJour, dater, modeles } from './coffre.ts';
+import { actives, aTrier, boite, chercher, creerNote, deplacer, dire, direErreur, dossiers, ecrireJson, ecrireNote, estModele, fichiers, journal, lireJson, notes, supprimer, surDeplacement, viser, viserMedia } from './etat.ts';
 import { pf } from './plateforme/index.ts';
 import { reglages } from './reglages.ts';
 
@@ -118,58 +122,152 @@ export async function chargerPropositions(): Promise<void> {
   propositions.value = r.sort((a, b) => b.creee.localeCompare(a.creee));
 }
 
+/** Fiches que des éléments à trier pourraient compléter : celles qu'ils citent, puis celles qui leur ressemblent. */
+function fichesProches(chemins: string[]): string[] {
+  const r = new Set<string>();
+  for (const c of chemins) {
+    const n = notes.value.get(c);
+    if (!n) continue;
+    n.liens.forEach((l) => r.add(viser(l) ?? ''));
+    chercher(`${n.titre} ${n.corps.slice(0, 600)}`.replace(/[^\p{L}\p{N}\s]/gu, ' '), false).filter((x) => dossierDe(x.chemin) !== boite.value).slice(0, 3).forEach((x) => r.add(x.chemin));
+  }
+  return [...r].filter((c) => c && c.includes('/') && !chemins.includes(c) && actives.value.some((n) => n.chemin === c)).slice(0, 12);
+}
+/** Problèmes certains du coffre, relevés sans IA : elle ne fait que proposer leur correction. */
+export function controler(): { chemin: string; probleme: string }[] {
+  const auj = jourLocal();
+  return actives.value.filter((n) => n.chemin.includes('/')).flatMap((n) => {
+    const casses = n.liens.filter((l) => !viser(l) && !viserMedia(l)).map((l) => `lien vers une note absente : [[${l}]]`);
+    const c = champsDe(n.texte);
+    const type = valeur(n, 'type');
+    const statut = c.find((x) => /^statut/.test(x.cle));
+    const p = [
+      ...(statut && !statut.valeur ? [`${statut.cle} vide`] : []),
+      ...(type === 'projet' && valeur(n, 'echeance') && valeur(n, 'echeance') < auj && valeur(n, 'statut_projet') !== 'done' ? ['échéance dépassée'] : []),
+      ...c.filter((x) => /^(created|updated|date|echeance|dernier_echange|prochaine_action)$/.test(x.cle) && x.valeur && !/^\d{4}-\d\d-\d\d/.test(x.valeur)).map((x) => `${x.cle} n’est pas une date AAAA-MM-JJ : ${x.valeur}`),
+    ];
+    return [...casses, ...p].map((probleme) => ({ chemin: n.chemin, probleme }));
+  });
+}
+/** Notes à fournir et consigne exacte d'une action ; null s'il n'y a rien à faire. */
+function preparer(action: Action, chemins: string[], consigne: string): { extraits: string[]; consigne: string } | null {
+  const base = consigne || ACTIONS[action].consigne;
+  const auj = jourLocal();
+  if (action === 'ranger') {
+    const l = chemins.length ? chemins : aTrier.value.map((n) => n.chemin);
+    const m = modeles.value.map((x) => `<modele nom="${x.nom}">\n${x.texte}\n</modele>`).join('\n');
+    return l.length ? { extraits: [...l, ...fichesProches(l)], consigne: `${base}\n\nÉléments à trier :\n${l.join('\n')}\n\nLes autres notes fournies sont des fiches à compléter s’il y a lieu.\n\nModèles, à remplir pour une fiche neuve :\n${m}` } : null;
+  }
+  if (action === 'journal') {
+    const jour = cheminDuJour();
+    const l = actives.value.filter((n) => n.chemin !== jour && n.chemin.includes('/') && (valeur(n, 'updated') === auj || valeur(n, 'created') === auj || n.texte.includes(`[completion:: ${auj}]`))).map((n) => n.chemin);
+    if (!l.length) return null;
+    return { extraits: [...(notes.value.has(jour) ? [jour] : []), ...l], consigne: `${base}\n\nNote du jour : ${jour}${notes.value.has(jour) ? '' : `, à créer avec cet en-tête : type journal, periode daily, created ${auj}`}` };
+  }
+  if (action === 'controle') {
+    const l = controler().slice(0, 60);
+    return l.length ? { extraits: [...new Set(l.map((x) => x.chemin))], consigne: `${base}\n\nProblèmes relevés :\n${l.map((x) => `- ${x.chemin} : ${x.probleme}`).join('\n')}` } : null;
+  }
+  if (action === 'bilan' && !chemins.length) {
+    const debut = plusJours(auj, -7);
+    const l = actives.value.filter((n) => n.taches.some((t) => !t.faite) || [valeur(n, 'updated'), valeur(n, 'created')].some((d) => d >= debut) || n.chemin.startsWith(`${journal.value}/`) && nomDe(n.chemin) >= debut);
+    return l.length ? { extraits: l.map((n) => n.chemin), consigne: base } : null;
+  }
+  return { extraits: chemins, consigne: base };
+}
+
 async function proposer(action: Action, chemins: string[], consigne: string, id: IdMoteur): Promise<number> {
+  const d = preparer(action, chemins, consigne);
+  if (!d) return 0;
   let reste = LIMITE * 3;
   // Une note trop longue est écartée entière : tronquée, elle reviendrait amputée.
-  const extraits = chemins.flatMap(extrait).filter((e) => (reste -= e.texte.length) >= 0);
-  if (chemins.length && !extraits.length) throw new ErreurIA('Cette note est trop longue pour l’assistant.');
-  const contexte = { dossiers: dossiers.value, notes: [...notes.value.keys()].slice(0, 3000) };
-  const brut = await demander(await acces(id), demandeProposition(consigne || ACTIONS[action].consigne, extraits, contexte, regles(), jourLocal()));
-  const p = lireProposition(brut, extraits, (c) => fichiers.value.has(c));
+  const extraits = d.extraits.flatMap(extrait).filter((e) => (reste -= e.texte.length) >= 0);
+  if (d.extraits.length && !extraits.length) throw new ErreurIA('Cette note est trop longue pour l’assistant.');
+  const contexte = { dossiers: dossiers.value, notes: [...notes.value.keys()].filter((c) => !estModele(c)).slice(0, 3000) };
+  const brut = await demander(await acces(id), demandeProposition(d.consigne, extraits, contexte, regles(), jourLocal()));
+  const p = lireProposition(brut, extraits, (c) => fichiers.value.has(c), (c) => action === 'ranger' && dossierDe(c) === boite.value);
   if (!p.operations.length) return 0;
+  const m = moteurDe(id);
+  const tries = action === 'ranger' ? new Set(p.operations.map((o) => o.chemin).filter((c) => dossierDe(c) === boite.value)).size : 0;
   const n: Proposition = {
-    id: neuf(), creee: new Date().toISOString(), moteur: moteurDe(id).nom, ...p,
-    titre: `${ACTIONS[action].titre}${chemins.length === 1 ? ` : ${nomDe(chemins[0]!)}` : ''}`,
+    id: neuf(), creee: new Date().toISOString(), moteur: nomModele(m.modele) || m.nom, action, ...p,
+    titre: tries ? `Traiter ${tries > 1 ? `${tries} éléments` : 'un élément'} de ${nomDe(boite.value)}` : `${ACTIONS[action].titre}${chemins.length === 1 ? ` : ${nomDe(chemins[0]!)}` : ''}`,
   };
   await ecrireJson(fichierProposition(n.id), n);
   await chargerPropositions();
   return 1;
 }
-export async function lancer(action: Action, chemins: string[], consigne = ''): Promise<void> {
-  if (travail.value) return dire('Une demande est déjà en cours.');
+/** Vrai si l'IA choisie est prête ; sinon, dit ce qui manque et mène aux réglages. */
+export function iaPrete(): boolean {
   const id = reglages.value.moteur;
   const m = manque(id);
-  if (m) return dire(m === 'cle' ? `${moteurDe(id).nom} a besoin d’une clé.` : `Choisis un modèle pour ${moteurDe(id).nom}.`, { action: { nom: 'Régler', faire: () => void (location.hash = 'reglages/ia') } });
+  if (m) dire(m === 'cle' ? `${moteurDe(id).nom} a besoin d’une clé d’accès.` : `Choisis un modèle pour ${moteurDe(id).nom}.`, { action: { nom: 'Régler', faire: () => (sessionStorage.setItem('cortex:ia', id), void (location.hash = 'reglages/ia')) } });
+  return !m;
+}
+/** Aide sur un passage : le texte proposé revient à l'éditeur, qui le montre avant tout changement. */
+export async function aiderSurPlace(action: SurPlace, passage: string, autour: string, surTexte: (t: string) => void, arret: AbortSignal): Promise<string> {
+  const id = reglages.value.moteur;
+  if (passeParPC(id)) throw new ErreurIA(`${moteurDe(id).nom} tourne sur ton PC : pour écrire ici, choisis une autre IA dans l’Assistant.`);
+  return lireSurPlace(await demander(await acces(id), { ...demandeSurPlace(action, passage, autour.slice(-12_000), jourLocal()), surTexte: (t) => surTexte(lireSurPlace(t)), arret }));
+}
+export async function lancer(action: Action, chemins: string[], consigne = ''): Promise<void> {
+  if (travail.value) return dire('Une demande est déjà en cours.');
+  if (!iaPrete()) return;
+  const id = reglages.value.moteur;
   travail.value = ACTIONS[action].titre;
   try {
     if (passeParPC(id)) {
       await deposer({ genre: 'action', action, chemins, texte: consigne, moteur: id });
       dire('Demande envoyée : le PC la traitera à sa prochaine synchro.');
-    } else dire((await proposer(action, chemins, consigne, id)) ? 'Proposition prête à valider.' : 'L’assistant n’a rien à proposer.', { action: { nom: 'Voir', faire: () => void (location.hash = 'assistant') } });
+    } else if (!(await proposer(action, chemins, consigne, id))) dire('L’assistant n’a rien à proposer.');
+    // Déjà sur l'écran de l'assistant, la proposition se voit : un message la recouvrirait.
+    else if (location.hash !== '#assistant') dire('Proposition prête à valider.', { action: { nom: 'Voir', faire: () => void (location.hash = 'assistant') } });
   } catch (e) {
     dire(e instanceof Error ? e.message : String(e), { erreur: true });
   } finally {
     travail.value = null;
   }
 }
+/** Ajoute à « log.md », s'il existe, l'entrée qui garde trace du traitement. */
+async function noterAuJournal(p: Proposition, chemins: Map<string, string>): Promise<void> {
+  const n = notes.value.get('log.md');
+  if (p.action !== 'ranger' || !n) return;
+  const mots = { creer: 'Créée', modifier: 'Complétée', deplacer: 'Rangée', retirer: '' };
+  const l = p.operations.filter((o) => o.type !== 'retirer').map((o) => `- ${mots[o.type]} : [[${nomDe(chemins.get(o.chemin) ?? o.chemin)}]]`);
+  const nl = finDeLigne(n.texte);
+  await ecrireNote(n.chemin, `${n.texte.trimEnd()}${nl}${nl}## [${jourLocal()}] ingest | ${p.titre.replace(/^Traiter (.)/, (_, c: string) => c.toUpperCase())}${nl}${nl}${l.join(nl)}${nl}`, n.texte);
+}
 export async function accepter(p: Proposition): Promise<void> {
   // Tout est vérifié avant la première écriture.
   const textes = p.operations.map((o) => {
     if (o.type === 'creer') return o.contenu;
     const actuel = notes.value.get(o.chemin)?.texte;
-    if (o.type === 'modifier') return texteAccepte(o, actuel);
+    if (o.type === 'modifier') return dater(texteAccepte(o, actuel));
     if (actuel === undefined) throw new ErreurIA(`« ${nomDe(o.chemin)} » n’existe plus.`);
+    if (o.type === 'retirer' && actuel !== o.avant) throw new ErreurIA(`« ${nomDe(o.chemin)} » a changé depuis la proposition : refais la demande.`);
     return '';
   });
   const deplacees = new Map<string, string>();
-  for (const [i, o] of p.operations.entries()) {
-    if (o.type === 'creer') await creerNote(dossierDe(o.chemin), nomDe(o.chemin), textes[i]!);
+  const ordre = p.operations.map((o, i) => [i, o] as const).sort(([, a], [, b]) => Number(a.type === 'retirer') - Number(b.type === 'retirer'));
+  for (const [i, o] of ordre) {
+    if (o.type === 'creer') deplacees.set(o.chemin, await creerNote(dossierDe(o.chemin), nomDe(o.chemin), textes[i]!));
+    // En dernier : l'original rejoint la corbeille quand son contenu est écrit ailleurs.
+    else if (o.type === 'retirer') {
+      await supprimer(o.chemin);
+      surDeplacement.forEach((f) => f(o.chemin, null));
+    }
     else if (o.type === 'modifier') {
       const c = deplacees.get(o.chemin) ?? o.chemin;
       await ecrireNote(c, textes[i]!, notes.value.get(c)!.texte);
     } else deplacees.set(o.chemin, await deplacer(o.chemin, o.vers));
   }
+  await noterAuJournal(p, deplacees);
   await refuser(p);
+}
+/** Refuse une proposition, avec retour possible. */
+export async function refuserAvecRetour(p: Proposition): Promise<void> {
+  await refuser(p);
+  dire('Proposition refusée.', { action: { nom: 'Annuler', faire: () => void ecrireJson(fichierProposition(p.id), p).then(chargerPropositions).catch(direErreur) } });
 }
 export async function refuser(p: Proposition): Promise<void> {
   await supprimer(fichierProposition(p.id));
@@ -227,7 +325,7 @@ export async function traiterDemandes(): Promise<void> {
   }
 }
 
-// ---------- Planifié ----------
+// ---------- Automatisations ----------
 export interface Planifiee {
   id: string;
   nom: string;
@@ -240,6 +338,11 @@ export interface Planifiee {
   active: boolean;
 }
 export const planifiees = signal<Planifiee[]>([]);
+/** Proposées tant qu'elles n'ont pas été réglées ; elles ne font rien avant d'être activées. */
+export const suggerees = computed((): Planifiee[] => {
+  const s = (id: Action, nom: string, jours: number[], heure: string): Planifiee => ({ id, nom, action: id, consigne: '', moteur: reglages.value.moteur, jours, heure, active: false });
+  return [s('ranger', `Traiter ${nomDe(boite.value)}`, [], '18:00'), s('journal', 'Écrire le journal du jour', [], '19:00'), s('controle', 'Contrôler le coffre', [5], '17:00')].filter((x) => !planifiees.value.some((p) => p.action === x.action));
+});
 const PLAN = `${DOSSIER}/planifie.json`;
 export const chargerPlan = async (): Promise<void> => {
   const l = await lireJson<Planifiee[]>(PLAN);
@@ -269,10 +372,7 @@ export async function executerPlan(maintenant = new Date()): Promise<void> {
     if (fait === null) localStorage.setItem(cle, String(maintenant.getTime()));
     if (fait === null || prevu === null || prevu <= Number(fait)) continue;
     localStorage.setItem(cle, String(maintenant.getTime()));
-    const semaine = plusJours(jourLocal(maintenant), -7);
-    const cibles = p.action === 'ranger' ? aTrier.value.map((n) => n.chemin)
-      : [...notes.value.values()].filter((n) => n.taches.some((t) => !t.faite) || n.texte.includes(semaine.slice(0, 8)) || dossierDe(n.chemin) === boite.value).map((n) => n.chemin);
-    if (!cibles.length && p.action === 'ranger') continue;
+    const cibles = p.action === 'consigne' ? actives.value.filter((n) => n.taches.some((t) => !t.faite) || dossierDe(n.chemin) === boite.value).map((n) => n.chemin) : [];
     travail.value = p.nom;
     try {
       if (await proposer(p.action, cibles, p.consigne, p.moteur)) await pf.notifier(p.nom, 'Une proposition attend ta validation.', p.id, '');

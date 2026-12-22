@@ -1,5 +1,6 @@
 import { effect, signal } from '@preact/signals';
 import type { IdMoteur } from './coeur/ia.ts';
+import type { Choix } from './coeur/vues.ts';
 
 /** Réglages propres à cet appareil. Les clés n'y sont jamais : voir Plateforme.secret. */
 export interface Reglages {
@@ -7,6 +8,10 @@ export interface Reglages {
   depot: string;
   branche: string;
   boite: string;
+  /** Dossiers du coffre ; vides, ils sont reconnus à leur nom. */
+  archives: string;
+  journal: string;
+  modeles: string;
   heureRappel: string;
   rappels: boolean;
   relais: string;
@@ -14,6 +19,9 @@ export interface Reglages {
   moteurs: Partial<Record<IdMoteur, { url?: string; modele?: string }>>;
   transcription: 'appareil' | 'openai' | 'non';
   garderSon: boolean;
+  /** Affichage, filtres et tri gardés pour chaque vue. */
+  vues: Record<string, Partial<Choix>>;
+  panneau: boolean;
 }
 const CLE = 'cortex:reglages';
 const telephone = /iPhone|iPad|Android/.exec(navigator.userAgent)?.[0];
@@ -22,6 +30,9 @@ const defaut: Reglages = {
   depot: '',
   branche: 'main',
   boite: '',
+  archives: '',
+  journal: '',
+  modeles: '',
   heureRappel: '08:00',
   rappels: false,
   relais: '',
@@ -29,6 +40,8 @@ const defaut: Reglages = {
   moteurs: {},
   transcription: 'non',
   garderSon: true,
+  vues: {},
+  panneau: true,
 };
 function lire(): Reglages {
   try {

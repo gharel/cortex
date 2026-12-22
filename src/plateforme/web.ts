@@ -10,6 +10,8 @@ interface Ligne {
   chemin: string;
   octets: Uint8Array;
   sha: string;
+  /** Moment de la suppression, dans `.trash`. */
+  quand?: number;
 }
 class Base extends Dexie {
   fichiers!: Table<Ligne, string>;
@@ -22,7 +24,7 @@ class Base extends Dexie {
 }
 export const bd = new Base();
 
-export const localWeb: Local = {
+export const localWeb: Omit<Local, 'supprimer'> & Pick<Plateforme, 'supprimer'> = {
   async empreintes() {
     const r = new Map<string, string>();
     await bd.fichiers.each((f) => void r.set(f.chemin, f.sha));
@@ -37,13 +39,13 @@ export const localWeb: Local = {
       return true;
     });
   },
-  supprimer: (chemin, attendu) =>
+  supprimer: (chemin, attendu, sansTrace) =>
     bd.transaction('rw', bd.fichiers, async () => {
       const f = await bd.fichiers.get(chemin);
       if ((f?.sha ?? '') !== attendu) return false;
       if (f) {
-        const cles = new Set(await bd.fichiers.where('chemin').startsWith('.trash/').primaryKeys());
-        await bd.fichiers.put({ ...f, chemin: cheminLibre(`.trash/${chemin}`, (c) => cles.has(c)) });
+        const cles = new Set(sansTrace ? [] : await bd.fichiers.where('chemin').startsWith('.trash/').primaryKeys());
+        if (!sansTrace) await bd.fichiers.put({ ...f, chemin: cheminLibre(`.trash/${chemin}`, (c) => cles.has(c)), quand: Date.now() });
         await bd.fichiers.delete(chemin);
       }
       return true;
@@ -79,6 +81,18 @@ export const web: Plateforme = {
   lire: localWeb.lire,
   ecrire: localWeb.ecrire,
   supprimer: localWeb.supprimer,
+  corbeille: async () => (await bd.fichiers.where('chemin').startsWith('.trash/').toArray()).map((f) => ({ chemin: f.chemin.slice(7), quand: f.quand ?? 0 })),
+  restaurer: (chemin) =>
+    bd.transaction('rw', bd.fichiers, async () => {
+      const f = await bd.fichiers.get(`.trash/${chemin}`);
+      if (!f) throw new Error('Ce fichier n’est plus dans la corbeille.');
+      const cles = new Set((await bd.fichiers.toCollection().primaryKeys()).map((c) => c.toLowerCase()));
+      const libre = cheminLibre(chemin, (c) => cles.has(c.toLowerCase()));
+      await bd.fichiers.put({ chemin: libre, octets: f.octets, sha: f.sha });
+      await bd.fichiers.delete(f.chemin);
+      return libre;
+    }),
+  viderCorbeille: async () => void (await bd.fichiers.where('chemin').startsWith('.trash/').delete()),
   synchroReglee: async () => Boolean(reglages.value.depot && (await web.secret('github'))),
   async synchroniser(appareil) {
     const { depot, branche } = reglages.value;

@@ -22,7 +22,10 @@ export const windows: Plateforme = {
     return b === null ? null : deBase64(b);
   },
   ecrire: (chemin, octets, attendu) => invoke('ecrire', { chemin, contenu: base64(octets), attendu }),
-  supprimer: (chemin, attendu) => invoke('supprimer', { chemin, attendu }),
+  supprimer: (chemin, attendu, sansTrace = false) => invoke('supprimer', { chemin, attendu, sansTrace }),
+  corbeille: () => invoke('corbeille'),
+  restaurer: (chemin) => invoke('restaurer', { chemin }),
+  viderCorbeille: () => invoke('vider_corbeille'),
   synchroReglee: () => invoke('synchro_reglee'),
   synchroniser: (appareil) => invoke<Bilan>('synchroniser', { appareil, quand: new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '') }),
   secret: (nom) => invoke('secret', { nom }),

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { nomDe } from '../coeur/chemins.ts';
-import { chemins, liens } from '../etat.ts';
-import { Icone, ouvrirNote } from './commun.tsx';
+import { nomDeChemin } from '../coffre.ts';
+import { chemins, estModele, liens } from '../etat.ts';
+import { Icone, ouvrirNote, petit, suivre } from './commun.tsx';
 
 interface Point {
   x: number;
@@ -44,14 +44,44 @@ function placer(n: number, aretes: [number, number][], l: number, h: number): Po
   return p;
 }
 
-export function Graphe() {
+const LARGE = 248;
+const HAUT = 200;
+/** Liens directs d'une note, en étoile autour d'elle. */
+export function Autour({ chemin }: { chemin: string }) {
+  const l = [...new Set(liens.value.flatMap(([a, b]) => (a === chemin ? [b] : b === chemin ? [a] : [])))];
+  if (!l.length) return <p class="att">Aucun lien pour l’instant. Tape [[ dans le texte pour en créer un.</p>;
+  const vus = l.slice(0, 8);
+  const court = (c: string, m = 16) => { const n = nomDeChemin(c); return n.length > m ? `${n.slice(0, m - 1).trimEnd()}…` : n; };
+  const place = (i: number): Point => ({ x: LARGE / 2 + Math.cos((i * 2 * Math.PI) / vus.length - 1.2) * LARGE * 0.32, y: HAUT / 2 - 8 + Math.sin((i * 2 * Math.PI) / vus.length - 1.2) * HAUT * 0.36 });
+  return (
+    <>
+      <svg class="graphe" viewBox={`0 0 ${LARGE} ${HAUT}`} role="group" aria-label="Liens de cette note">
+        {vus.map((c, i) => <line key={c} x1={LARGE / 2} y1={HAUT / 2 - 8} x2={place(i).x} y2={place(i).y} />)}
+        <circle class="point" cx={LARGE / 2} cy={HAUT / 2 - 8} r="8" />
+        {vus.map((c, i) => (
+          <g key={c} tabIndex={0} role="link" aria-label={nomDeChemin(c)} data-lien={c} onClick={(e) => suivre(e, c)} onKeyDown={(e) => void (e.key === 'Enter' && ouvrirNote(c))}>
+            <circle class="zone" cx={place(i).x} cy={place(i).y} r="20" />
+            <circle class="point" cx={place(i).x} cy={place(i).y} r="5" />
+            <text aria-hidden="true" x={Math.min(LARGE - 56, Math.max(56, place(i).x))} y={place(i).y + (place(i).y < HAUT / 2 - 12 ? -11 : 19)}>{court(c)}</text>
+          </g>
+        ))}
+      </svg>
+      {l.length > vus.length && <button type="button" class="lien att" onClick={() => void (location.hash = `graphe/${encodeURIComponent(chemin)}`)}>{`Voir les ${l.length} liens dans le graphe`}</button>}
+    </>
+  );
+}
+
+export function Graphe({ choisie: foyer }: { choisie: string | undefined }) {
   const [isolees, poserIsolees] = useState(false);
-  const etroit = innerWidth < 900;
+  const etroit = petit.value;
+  const viser = (c: string | null) => void (location.hash = c ? `graphe/${encodeURIComponent(c)}` : 'graphe');
+  const voisines = new Set(foyer ? [foyer, ...liens.value.flatMap(([a, b]) => (a === foyer ? [b] : b === foyer ? [a] : []))] : []);
+  const loin = (c: string) => Boolean(foyer) && !voisines.has(c);
   const g = useMemo(() => {
     const uniques = [...new Map(liens.value.map(([a, b]) => [[a, b].sort().join('|'), [a, b] as const])).values()];
     const degre = new Map<string, number>();
     uniques.flat().forEach((c) => degre.set(c, (degre.get(c) ?? 0) + 1));
-    const noms = chemins.value.filter((c) => isolees || degre.has(c));
+    const noms = chemins.value.filter((c) => !estModele(c) && (isolees || degre.has(c)));
     const rang = new Map(noms.map((c, i) => [c, i]));
     const aretes = uniques.map(([a, b]) => [rang.get(a)!, rang.get(b)!] as [number, number]);
     const p = placer(noms.length, aretes, etroit ? 400 : 900, 560);
@@ -106,7 +136,7 @@ export function Graphe() {
   // d'abord ; un nom qui couvrirait un autre nom ou un point attend qu'on agrandisse, sauf pour les six principales.
   const u = Math.max(v.l / cadre.l, v.h / cadre.h);
   const rayon = (c: string) => (4 + Math.min(8, 1.3 * (g.degre.get(c) ?? 0))) * u;
-  const court = (c: string) => { const n = nomDe(c); return n.length > 26 ? `${n.slice(0, 25)}…` : n; };
+  const court = (c: string) => { const n = nomDeChemin(c); return n.length > 26 ? `${n.slice(0, 25)}…` : n; };
   const nommees = useMemo(() => {
     const pris: [number, number, number, number][] = [];
     const r = new Set<string>();
@@ -124,8 +154,11 @@ export function Graphe() {
     return r;
   }, [g, u]);
   return (
-    <section class="ecran">
-      <div class="rang entre"><h1>Graphe</h1><label class="rang serre att"><input type="checkbox" checked={isolees} onChange={(e) => (poserIsolees(e.currentTarget.checked), poserVue(null))} />Notes sans lien</label></div>
+    <div class="scene"><section class="ecran large">
+      <div class="rang entre"><h1>Graphe</h1>{foyer && g.noms.includes(foyer) ? (
+        <div class="rang"><strong>{nomDeChemin(foyer)}</strong><button type="button" class="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => ouvrirNote(foyer)}><Icone nom="external-link" />Ouvrir la note</button><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onClick={() => viser(null)}>Voir tous les liens</button></div>
+      ) : <p class="att">Choisis une note pour voir ses liens.</p>}</div>
+      <div><label class="rang serre att"><input type="checkbox" checked={isolees} onChange={(e) => (poserIsolees(e.currentTarget.checked), poserVue(null))} />Notes sans lien</label></div>
       {g.noms.length ? (
         <div class="cadre-graphe">
           <svg id="graphe" ref={svg} role="group" aria-label="Liens entre les notes" viewBox={`${v.x} ${v.y} ${v.l} ${v.h}`}
@@ -136,20 +169,21 @@ export function Graphe() {
               const b = e.currentTarget.getBoundingClientRect();
               zoomer(e.deltaY > 0 ? 1.15 : 0.87, (e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height);
             }}>
-            {g.aretes.map(([a, b], i) => <line key={i} x1={g.p[a]!.x} y1={g.p[a]!.y} x2={g.p[b]!.x} y2={g.p[b]!.y} stroke-width={1.2 * u} />)}
+            {g.aretes.map(([a, b], i) => <line key={i} class={foyer && g.noms[a] !== foyer && g.noms[b] !== foyer ? 'loin' : ''} x1={g.p[a]!.x} y1={g.p[a]!.y} x2={g.p[b]!.x} y2={g.p[b]!.y} stroke-width={1.2 * u} />)}
             {g.noms.map((c, i) => {
               const r = rayon(c);
-              const ouvrir = () => !glisse.current && ouvrirNote(c);
-              const nom = nomDe(c);
+              // Premier appui : ses liens ressortent. Second : la note s'ouvre.
+              const ouvrir = () => (c === foyer ? ouvrirNote(c) : viser(c));
+              const nom = nomDeChemin(c);
               return (
-                <g key={c} tabIndex={0} role="link" aria-label={nom} onClick={ouvrir} onKeyDown={(e) => void (e.key === 'Enter' && ouvrirNote(c))}>
+                <g key={c} class={loin(c) ? 'loin' : ''} tabIndex={0} role="button" aria-pressed={c === foyer} aria-label={nom} onClick={() => !glisse.current && ouvrir()} onKeyDown={(e) => void (e.key === 'Enter' && ouvrir())}>
                   <title>{nom}</title>
                   <circle class="zone" cx={g.p[i]!.x} cy={g.p[i]!.y} r={Math.max(r, Math.min(16 * u, ecarts[i]! / 2))} />
                   <circle class="point" cx={g.p[i]!.x} cy={g.p[i]!.y} r={r} stroke-width={2 * u} />
                 </g>
               );
             })}
-            {g.noms.map((c, i) => nommees.has(c) && <text key={c} aria-hidden="true" x={g.p[i]!.x} y={g.p[i]!.y + rayon(c) + 14 * u} font-size={13 * u} stroke-width={4 * u}>{court(c)}</text>)}
+            {g.noms.map((c, i) => (foyer ? voisines.has(c) : nommees.has(c)) && <text key={c} aria-hidden="true" x={g.p[i]!.x} y={g.p[i]!.y + rayon(c) + 14 * u} font-size={13 * u} stroke-width={4 * u}>{court(c)}</text>)}
           </svg>
           <div class="zoom">
             <button type="button" class="ui-btn ui-btn--outline ui-btn--icon" aria-label="Agrandir" onClick={() => zoomer(0.7)}><Icone nom="plus" /></button>
@@ -157,7 +191,7 @@ export function Graphe() {
             <button type="button" class="ui-btn ui-btn--outline ui-btn--icon" aria-label="Tout voir" onClick={() => poserVue(null)}><Icone nom="maximize" /></button>
           </div>
         </div>
-      ) : <p class="att">Aucun lien entre tes notes. Dans une note, appuie sur Modifier puis sur le bouton Lien pour en citer une autre.</p>}
-    </section>
+      ) : <p class="att">Aucun lien entre tes notes. Dans une note, tape [[ puis le nom d’une autre pour les relier.</p>}
+    </section></div>
   );
 }

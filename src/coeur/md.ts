@@ -1,4 +1,5 @@
 import { nomDe } from './chemins.ts';
+import { champs, poser } from './proprietes.ts';
 
 export interface Tache {
   ligne: number;
@@ -25,20 +26,6 @@ export function enTete(texte: string): { lignes: string[]; debut: number } {
   if (l[0] !== '---') return { lignes: [], debut: 0 };
   const fin = l.findIndex((x, i) => i > 0 && x.trimEnd() === '---');
   return fin < 0 ? { lignes: [], debut: 0 } : { lignes: l.slice(1, fin), debut: fin + 1 };
-}
-
-const sansGuillemets = (v: string) => v.replace(/^(["'])(.*)\1$/, '$2').trim();
-function lireProprietes(lignes: string[]): [string, string][] {
-  const r: [string, string][] = [];
-  for (const l of lignes) {
-    const m = l.match(/^([^\s#:-][^:]*):(?:\s+(.*))?$/);
-    if (m) r.push([m[1]!, sansGuillemets((m[2] ?? '').replace(/(^|\s+)#.*$/, '').trim())]);
-    else if (/^\s*-\s+/.test(l) && r.length) {
-      const d = r.at(-1)!;
-      d[1] += (d[1] ? ', ' : '') + sansGuillemets(l.replace(/^\s*-\s+/, ''));
-    }
-  }
-  return r;
 }
 
 /** Vide le code : un lien ou une tâche dans un bloc de code n'en est pas un. */
@@ -94,11 +81,12 @@ export function analyser(chemin: string, texte: string): Note {
       .slice(debut),
   );
   const corps = utiles.join('\n');
-  const proprietes = lireProprietes(tete);
+  const lus = champs(tete);
+  const proprietes = lus.map((c): [string, string] => [c.cle, c.valeur]);
   const liens = [...`${tete.join('\n')}\n${corps}`.matchAll(/(?<!!)\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|[^\]\n]*)?\]\]/g)].map((m) => m[1]!.trim());
   const etiquettes = [...corps.matchAll(/(?:^|\s)#([\p{L}][\p{L}\p{N}_/-]*)/gu)].map((m) => m[1]!);
   const tags = proprietes.find(([k]) => k === 'tags')?.[1];
-  if (tags) etiquettes.push(...tags.replace(/^\[|\]$/g, '').split(',').map((x) => x.trim().replace(/^#/, '')).filter(Boolean));
+  if (tags) etiquettes.push(...tags.split(/[,\s]+/).map((x) => x.replace(/^#/, '')).filter(Boolean));
   return {
     chemin,
     proprietes,
@@ -127,15 +115,37 @@ export function resoudre(cible: string, chemins: Iterable<string>): string | und
 export const finDeLigne = (t: string): '\r\n' | '\n' => (/\r\n/.test(t) ? '\r\n' : '\n');
 
 /** Pose, remplace ou retire (valeur null) une propriété sans toucher au reste de l'en-tête. */
-export function poserPropriete(texte: string, cle: string, valeur: string | null): string {
+export const poserPropriete = (texte: string, cle: string, valeur: string | null): string => poser(texte, cle, valeur);
+
+/**
+ * Coupe une note en deux : l'en-tête et le titre qui répète le nom du fichier, montrés à part, puis le corps à écrire.
+ * `tete + corps` redonne le texte exact.
+ */
+export function separer(texte: string, memeNom: (titre: string) => boolean): { tete: string; corps: string } {
+  const lignes = texte.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  let i = enTete(texte).debut;
+  const passer = () => {
+    while (i < lignes.length && !lignes[i]!.trim()) i++;
+  };
+  passer();
+  const t = /^\uFEFF?# (.+)$/.exec(lignes[i]?.trimEnd() ?? '');
+  if (t && memeNom(t[1]!.trim())) {
+    i++;
+    passer();
+  }
+  const tete = lignes.slice(0, i).join('');
+  return { tete, corps: texte.slice(tete.length) };
+}
+/** Change le titre « # … » de la tête, ou l'ajoute si le nom du fichier perd quelque chose du titre voulu. */
+export function titrer(texte: string, memeNom: (titre: string) => boolean, titre: string, utile: boolean): string {
+  const { tete, corps } = separer(texte, memeNom);
   const nl = finDeLigne(texte);
-  const l = texte.split(nl);
-  const fin = l[0] === '---' ? l.findIndex((x, i) => i > 0 && x.trimEnd() === '---') : -1;
-  if (fin < 0) return valeur === null ? texte : ['---', `${cle}: ${valeur}`, '---', ...l].join(nl);
-  const i = l.findIndex((x, k) => k > 0 && k < fin && x.startsWith(`${cle}:`));
-  if (i >= 0) {
-    if (valeur === null) l.splice(i, 1);
-    else l[i] = `${cle}: ${valeur}`;
-  } else if (valeur !== null) l.splice(fin, 0, `${cle}: ${valeur}`);
-  return l.join(nl);
+  const h1 = /^(\uFEFF?)# [^\r\n]*/m;
+  const { debut } = enTete(tete);
+  const l = tete.split('\n');
+  const i = l.findIndex((x, k) => k >= debut && h1.test(x));
+  if (i >= 0) l[i] = l[i]!.replace(h1, (_, b: string) => `${b}# ${titre}`);
+  else if (!utile) return texte;
+  else return `${tete}${tete && !tete.endsWith('\n') ? nl : ''}# ${titre}${nl}${nl}${corps}`;
+  return l.join('\n') + corps;
 }

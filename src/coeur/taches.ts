@@ -165,6 +165,28 @@ export function ecrireTache(t: { titre: string; echeance?: string; heure?: strin
   return l;
 }
 
+/** Ajoute une ligne de tâche sous le titre « Tâches » de la note, ou crée ce titre à la fin. */
+export function insererTache(texte: string, ligne: string): string {
+  const nl = finDeLigne(texte);
+  const l = texte.split(nl);
+  const i = l.findIndex((x) => /^#{1,6}\s+t[âa]ches\s*$/i.test(x.normalize('NFC')));
+  if (i < 0) return [...texte.trimEnd().split(nl), '', '## Tâches', '', ligne, ''].join(nl);
+  const niveau = /^#+/.exec(l[i]!)![0].length;
+  let fin = l.findIndex((x, k) => k > i && (/^(#+)\s/.exec(x)?.[1]!.length ?? 9) <= niveau);
+  if (fin < 0) fin = l.length;
+  const vierge = l.findIndex((x, k) => k > i && k < fin && /^- \[ \]\s*$/.test(x));
+  if (vierge >= 0) l[vierge] = ligne;
+  else {
+    let d = fin - 1;
+    while (d > i && !l[d]!.trim()) d--;
+    const suite = d > i && /^\s*(?:[-*+]|\d+[.)])\s/.test(l[d]!);
+    l.splice(d + 1, 0, ...(suite ? [ligne] : ['', ligne]));
+    if (fin < l.length - 1 && l[d + (suite ? 2 : 3)]?.trim()) l.splice(d + (suite ? 2 : 3), 0, '');
+  }
+  const r = l.join(nl);
+  return r.endsWith(nl) ? r : r + nl;
+}
+
 export interface Rappel {
   cle: string;
   quand: number;

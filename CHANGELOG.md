@@ -1,5 +1,17 @@
 # Versions
 
+## 1.0.0 (22 décembre 2026)
+
+- **Éditeur** : la mise en forme apparaît pendant la frappe, sans bouton « Modifier ». Tape / pour insérer un bloc, modifie les tableaux case par case, colle ou glisse des images, déplace un bloc par sa poignée.
+- **Vues** : projets et clients en tableau, kanban, calendrier ou galerie. Changer une case change la note. Filtres et tris sont gardés.
+- **Propriétés et modèles** : l’en-tête d’une note se remplit comme un formulaire. Tes modèles servent à créer une note, et la note du jour s’ouvre d’un clic.
+- **Navigation** : onglets, deux notes côte à côte, favoris, étiquettes, plan de la note, aperçu au survol, notes qui citent avec leur extrait. Ctrl + K cherche une note ou lance une action.
+- **IA sur place** : reformuler, raccourcir, traduire, continuer, résumer ou extraire les tâches, dans la note, à accepter ou refuser. Une dictée se met au propre.
+- **Coffre** : Cortex reconnaît tes dossiers (captures, archives, notes du jour, modèles) et te laisse les changer.
+- **Corbeille** : retrouve et restaure ce que tu as supprimé.
+- **Aujourd’hui** : chaque note à trier se déplace ou se supprime sur place. Une tâche ajoutée est pour aujourd’hui par défaut, et Cortex prévient si un rappel ne peut pas sonner.
+- **Réglages** : une clé d’IA est vérifiée avant d’être gardée, et le modèle se choisit dans une liste.
+
 ## 0.3.0 (22 décembre 2026)
 
 - **Windows** : Cortex cherche et télécharge seul ses nouvelles versions, puis propose de redémarrer. Quitter Cortex les installe aussi. Depuis une version plus ancienne, installe celle-ci à la main une dernière fois.

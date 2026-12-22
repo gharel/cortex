@@ -33,6 +33,15 @@ async function surAppareil(o: Uint8Array<ArrayBuffer>): Promise<string> {
   });
 }
 
+/** Transcrit un son, sur l'appareil ou avec OpenAI selon le réglage. */
+export async function transcrire(octets: Uint8Array<ArrayBuffer>, nom: string): Promise<string> {
+  progres.value = 'Transcription en cours…';
+  try {
+    return await (reglages.value.transcription === 'openai' ? transcrireOpenAI(await acces('openai'), new Blob([octets]), nom) : surAppareil(octets));
+  } finally {
+    progres.value = null;
+  }
+}
 let occupe = false;
 const echecs = new Set<string>();
 export async function transcrireEnAttente(): Promise<void> {
@@ -46,10 +55,8 @@ export async function transcrireEnAttente(): Promise<void> {
       const media = nom && viserMedia(nom);
       const o = media ? await pf.lire(media) : null;
       if (!o || !media) continue; // le son n'est pas encore arrivé
-      progres.value = 'Transcription en cours…';
       try {
-        const octets = new Uint8Array(o);
-        const texte = mode === 'openai' ? await transcrireOpenAI(await acces('openai'), new Blob([octets]), media.split('/').pop()!) : await surAppareil(octets);
+        const texte = await transcrire(new Uint8Array(o), media.split('/').pop()!);
         const actuel = notes.value.get(n.chemin);
         if (!actuel) continue;
         const nl = finDeLigne(actuel.texte);
@@ -64,6 +71,5 @@ export async function transcrireEnAttente(): Promise<void> {
     }
   } finally {
     occupe = false;
-    progres.value = null;
   }
 }

@@ -1,13 +1,21 @@
 // Champs d'une tâche, communs à l'ajout et à la modification.
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { Tache } from '../coeur/md.ts';
 import { jourLocal, lireRegle, plusJours, saisieDe, suivante, texteRegle, type Saisie } from '../coeur/taches.ts';
 import { changerTache, dire, direErreur, type NoteLue } from '../etat.ts';
+import { activerRappels } from '../rappels.ts';
+import { reglages } from '../reglages.ts';
 import { Dialogue, Icone, ouvrirNote } from './commun.tsx';
 
 const REPETER: [string, string][] = [['', 'Jamais'], ['every day', 'Tous les jours'], ['every weekday', 'Jours ouvrés'], ['every week', 'Chaque semaine'], ['every 2 weeks', 'Toutes les 2 semaines'], ['every month', 'Chaque mois'], ['every year', 'Chaque année']];
 
-export function ChampsTache({ v, poser }: { v: Saisie; poser: (x: Partial<Saisie>) => void }) {
+/** Un rappel ne sonne pas si les notifications sont coupées : autant le dire avant. */
+const RappelMuet = () => (
+  <div class="alerte" role="alert"><Icone nom="bell" /><p>Les notifications sont coupées sur cet appareil : ce rappel ne sonnera pas.</p><button type="button" class="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => void activerRappels(true).then(() => dire('Notifications activées.'), direErreur)}>Activer</button></div>
+);
+export function ChampsTache({ v, poser, replie, children }: { v: Saisie; poser: (x: Partial<Saisie>) => void; replie?: boolean; children?: ComponentChildren }) {
+  const [plus, deplierPlus] = useState(!replie);
   const auj = jourLocal();
   const raccourcis: [string, string][] = [['Aujourd’hui', auj], ['Demain', plusJours(auj, 1)], ['Lundi prochain', suivante(lireRegle('every monday')!, auj)], ['Sans date', '']];
   return (
@@ -16,8 +24,9 @@ export function ChampsTache({ v, poser }: { v: Saisie; poser: (x: Partial<Saisie
         {raccourcis.map(([nom, j]) => (
           <button type="button" key={nom} class="ui-btn ui-btn--outline ui-btn--sm" aria-pressed={v.echeance === j} onClick={() => poser(j ? { echeance: j } : { echeance: '', heure: '', repeter: '' })}>{nom}</button>
         ))}
+        {replie && <button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" aria-expanded={plus} onClick={() => deplierPlus(!plus)}>{plus ? 'Moins d’options' : 'Plus d’options'}<Icone nom="chevron-down" /></button>}
       </div>
-      <div class="champs">
+      {plus && <div class="champs">
         <label class="ui-field"><span class="ui-label">Échéance</span><input class="ui-input" type="date" value={v.echeance} onInput={(e) => poser({ echeance: e.currentTarget.value })} /></label>
         <label class="ui-field"><span class="ui-label">Rappel à</span><input class="ui-input" type="time" value={v.heure} onInput={(e) => poser({ heure: e.currentTarget.value })} /></label>
         <label class="ui-field"><span class="ui-label">Répéter</span>
@@ -25,7 +34,9 @@ export function ChampsTache({ v, poser }: { v: Saisie; poser: (x: Partial<Saisie
             {REPETER.map(([r, t]) => <option key={r} value={r}>{t}</option>)}
             {!REPETER.some(([r]) => r === v.repeter) && <option value={v.repeter}>{texteRegle(v.repeter)}</option>}
           </select></label>
-      </div>
+        {children}
+      </div>}
+      {v.heure && !reglages.value.rappels && <RappelMuet />}
     </>
   );
 }

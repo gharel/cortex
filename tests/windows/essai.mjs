@@ -56,12 +56,15 @@ try {
   await p.evaluate(() => (location.hash = 'note/Essai%2FCrlf.md'));
   await p.getByRole('checkbox', { name: /Tâche/ }).click();
   await p.locator('#avis').getByText('Tâche faite').waitFor();
-  assert.match(readFileSync(join(coffre, 'Essai', 'Crlf.md'), 'utf8'), /^# Crlf\r\n\r\n- \[x\] Tâche \[due:: 2026-12-16\] \[completion:: \d{4}-\d\d-\d\d\]\r\n$/);
+  // L'éditeur enregistre peu après la dernière modification.
+  const crlf = () => readFileSync(join(coffre, 'Essai', 'Crlf.md'), 'utf8');
+  for (let i = 0; !crlf().includes('[x]') && i < 20; i++) await p.waitForTimeout(250);
+  assert.match(crlf(), /^# Crlf\r\n\r\n- \[x\] Tâche \[due:: 2026-12-16\] \[completion:: \d{4}-\d\d-\d\d\]\r\n$/);
   console.log('ok  tâche cochée, fins de ligne gardées');
 
   writeFileSync(join(coffre, 'Essai', 'Dehors.md'), '# Écrite par un autre outil\n');
   await p.evaluate(() => (location.hash = 'note/Essai%2FDehors.md'));
-  await p.locator('.rendu').getByText('Écrite par un autre outil').waitFor({ timeout: 8000 });
+  await p.locator('.cm-content').getByText('Écrite par un autre outil').waitFor({ timeout: 8000 });
   console.log('ok  fichier ajouté par un autre outil visible');
 
   await p.evaluate(() => (location.hash = 'reglages/notes'));

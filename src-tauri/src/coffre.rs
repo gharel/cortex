@@ -5,7 +5,7 @@ use sha1::{Digest, Sha1};
 use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(serde::Serialize, Debug, PartialEq)]
 pub struct Fichier {
@@ -132,9 +132,58 @@ pub fn supprimer(racine: &Path, chemin: &str, attendu: &str) -> Result<bool, Str
     if cible.exists() {
         let corbeille = libre(racine.join(".trash").join(chemin));
         fs::create_dir_all(corbeille.parent().ok_or("Chemin refusé.")?).map_err(|e| e.to_string())?;
-        fs::rename(&cible, corbeille).map_err(|e| format!("« {chemin} » n'a pas pu être supprimé : {e}"))?;
+        fs::rename(&cible, &corbeille).map_err(|e| format!("« {chemin} » n'a pas pu être supprimé : {e}"))?;
+        // La date du fichier devient celle de sa suppression, montrée dans la corbeille. Un échec est sans gravité.
+        let _ = fs::File::options().write(true).open(&corbeille).and_then(|f| f.set_modified(SystemTime::now()));
     }
     Ok(true)
+}
+/// Retire un fichier sans passer par la corbeille : il vient d'être recopié ailleurs, ou il est technique.
+pub fn retirer(racine: &Path, chemin: &str, attendu: &str) -> Result<bool, String> {
+    let cible = resoudre(racine, chemin)?;
+    if !inchange(&cible, attendu)? {
+        return Ok(false);
+    }
+    if cible.exists() {
+        fs::remove_file(&cible).map_err(|e| format!("« {chemin} » n'a pas pu être retiré : {e}"))?;
+    }
+    Ok(true)
+}
+
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct Jete {
+    pub chemin: String,
+    /// Moment de la suppression, en millisecondes.
+    pub quand: u64,
+}
+/// Dossier `.trash`, s'il existe vraiment : un lien vers un autre dossier n'est ni lu ni vidé.
+fn trash(racine: &Path) -> Option<PathBuf> {
+    let t = racine.join(".trash");
+    fs::symlink_metadata(&t).is_ok_and(|m| m.is_dir()).then_some(t)
+}
+pub fn corbeille(racine: &Path) -> Result<Vec<Jete>, String> {
+    let Some(t) = trash(racine) else { return Ok(Vec::new()) };
+    let quand = |c: &str| {
+        let m = fs::metadata(t.join(c)).and_then(|m| m.modified()).ok();
+        m.and_then(|m| m.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64)
+    };
+    Ok(lister(&t)?.into_iter().map(|f| Jete { quand: quand(&f.chemin), chemin: f.chemin }).collect())
+}
+/// Remet un fichier à sa place, ou sous un nom libre. Rend son chemin.
+pub fn restaurer(racine: &Path, chemin: &str) -> Result<String, String> {
+    let source = resoudre(&trash(racine).ok_or("La corbeille est vide.")?, chemin)?;
+    if !source.is_file() {
+        return Err("Ce fichier n'est plus dans la corbeille.".into());
+    }
+    let cible = libre(resoudre(racine, chemin)?);
+    fs::create_dir_all(cible.parent().ok_or("Chemin refusé.")?).map_err(|e| e.to_string())?;
+    fs::rename(&source, &cible).map_err(|e| format!("« {chemin} » n'a pas pu être restauré : {e}"))?;
+    let relatif = cible.strip_prefix(racine).map_err(|e| e.to_string())?;
+    Ok(relatif.to_string_lossy().replace('\\', "/"))
+}
+/// Supprime la corbeille pour de bon.
+pub fn vider(racine: &Path) -> Result<(), String> {
+    trash(racine).map_or(Ok(()), |t| fs::remove_dir_all(t).map_err(|e| format!("La corbeille n'a pas pu être vidée : {e}")))
 }
 
 #[cfg(test)]
@@ -173,6 +222,36 @@ mod tests {
         assert_eq!(fs::read_to_string(d.path().join(".trash/n.md")).unwrap(), "un");
         assert_eq!(fs::read_to_string(d.path().join(".trash/n 2.md")).unwrap(), "deux");
         assert!(lister(d.path()).unwrap().is_empty());
+    }
+    #[test]
+    fn retire_sans_trace_si_inchange() {
+        let d = tempfile::tempdir().unwrap();
+        ecrire(d.path(), "n.md", &b("un"), "").unwrap();
+        assert!(!retirer(d.path(), "n.md", "autre").unwrap());
+        assert!(retirer(d.path(), "n.md", &empreinte(b"un")).unwrap());
+        assert!(lister(d.path()).unwrap().is_empty() && corbeille(d.path()).unwrap().is_empty());
+        assert!(retirer(d.path(), "../n.md", "").is_err());
+    }
+    #[test]
+    fn restaure_puis_vide_la_corbeille() {
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        assert!(corbeille(r).unwrap().is_empty());
+        for (c, t) in [("a/n.md", "un"), ("b.md", "deux")] {
+            ecrire(r, c, &b(t), "").unwrap();
+            supprimer(r, c, &empreinte(t.as_bytes())).unwrap();
+        }
+        assert_eq!(corbeille(r).unwrap().len(), 2);
+        assert!(corbeille(r).unwrap().iter().all(|j| j.quand > 1_700_000_000_000));
+        ecrire(r, "a/n.md", &b("autre"), "").unwrap();
+        assert_eq!(restaurer(r, "a/n.md").unwrap(), "a/n 2.md");
+        assert_eq!(lire(r, "a/n 2.md").unwrap(), Some(b("un")));
+        for c in ["../b.md", ".trash/b.md", "x.md"] {
+            assert!(restaurer(r, c).is_err(), "{c}");
+        }
+        vider(r).unwrap();
+        assert!(corbeille(r).unwrap().is_empty());
+        assert_eq!(lister(r).unwrap().len(), 2);
     }
     #[test]
     fn empreinte_de_git() {

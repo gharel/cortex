@@ -1,9 +1,9 @@
 // Rappels : affichés par l'application ouverte, ou par le service worker réveillé par le relais.
 import { effect } from '@preact/signals';
 import { rappels, type Rappel } from './coeur/taches.ts';
-import { notes } from './etat.ts';
+import { actives } from './etat.ts';
 import { pf } from './plateforme/index.ts';
-import { reglages } from './reglages.ts';
+import { regler, reglages } from './reglages.ts';
 
 export interface EtatRappels {
   rappels: Rappel[];
@@ -47,7 +47,7 @@ async function prevenirRelais(force = false): Promise<void> {
   const { relais, heureRappel } = reglages.value;
   const mdp = relais && (await pf.secret('relais'));
   if (!relais || !mdp) return;
-  const l = rappels(notes.value.values(), heureRappel, Date.now(), 0);
+  const l = rappels(actives.value, heureRappel, Date.now(), 0);
   const heures = [...new Set(l.map((r) => r.quand))].slice(0, 500);
   const reg = pf.genre === 'web' ? await navigator.serviceWorker?.getRegistration() : undefined;
   const adresse = (await reg?.pushManager?.getSubscription())?.endpoint ?? null;
@@ -75,10 +75,19 @@ export async function relier(): Promise<void> {
   await prevenirRelais(true);
 }
 
+/** Active ou coupe les notifications de cet appareil. */
+export async function activerRappels(oui: boolean): Promise<void> {
+  if (oui && !(await pf.permissionNotifier())) {
+    regler({ rappels: false });
+    throw new Error('Les notifications sont refusées : autorise-les dans les réglages du système. Sur iPhone, ajoute d’abord Cortex à l’écran d’accueil.');
+  }
+  regler({ rappels: oui });
+}
+
 export function demarrerRappels(): void {
   let attente: ReturnType<typeof setTimeout>;
   effect(() => {
-    const l = rappels(notes.value.values(), reglages.value.heureRappel);
+    const l = rappels(actives.value, reglages.value.heureRappel);
     void changer((e) => void (e.rappels = l)).catch(() => {});
     clearTimeout(attente);
     attente = setTimeout(() => void prevenirRelais().catch(() => {}), 5000);

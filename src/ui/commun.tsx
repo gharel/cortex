@@ -1,9 +1,10 @@
 import { signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { nomDe } from '../coeur/chemins.ts';
 import { versTexte } from '../coeur/octets.ts';
-import { fichiers, notes } from '../etat.ts';
+import { cote, nomDeChemin } from '../coffre.ts';
+import { fichiers } from '../etat.ts';
 import { pf } from '../plateforme/index.ts';
 import { ICONES } from './icones-lucide.ts';
 
@@ -11,41 +12,122 @@ export type NomIcone = keyof typeof ICONES;
 export const Icone = ({ nom }: { nom: NomIcone }) => <svg class="i" viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONES[nom] }} />;
 
 // ---------- Navigation ----------
-export type Ecran = 'jour' | 'notes' | 'capture' | 'assistant' | 'graphe' | 'reglages';
-const ECRANS: Ecran[] = ['jour', 'notes', 'capture', 'assistant', 'graphe', 'reglages'];
+export type Ecran = 'jour' | 'notes' | 'capture' | 'assistant' | 'graphe' | 'reglages' | 'vue' | 'etiquette' | 'corbeille' | 'menu';
+const ECRANS: Ecran[] = ['jour', 'notes', 'capture', 'assistant', 'graphe', 'reglages', 'vue', 'etiquette', 'corbeille', 'menu'];
+const decoder = (t: string): string => {
+  try {
+    return decodeURIComponent(t);
+  } catch {
+    return '';
+  }
+};
 function lireRoute(): { ecran: Ecran; chemin?: string; mode?: string } {
   const [tete = '', ...reste] = location.hash.slice(1).split('/');
-  if (tete === 'note') {
-    try {
-      return { ecran: 'notes', chemin: decodeURIComponent(reste.join('/')) };
-    } catch {
-      return { ecran: 'notes' };
-    }
-  }
-  return { ecran: ECRANS.includes(tete as Ecran) ? (tete as Ecran) : 'jour', ...(reste[0] && { mode: reste[0] }) };
+  const suite = decoder(reste.join('/'));
+  if (tete === 'note') return { ecran: 'notes', ...(suite && { chemin: suite }) };
+  return { ecran: ECRANS.includes(tete as Ecran) ? (tete as Ecran) : 'jour', ...(suite && { mode: suite }) };
 }
 export const route = signal(lireRoute());
+/** Présentation du téléphone : une colonne, barre d'onglets en bas. */
+const etroit = matchMedia('(max-width: 899px)');
+export const petit = signal(etroit.matches);
+etroit.addEventListener('change', () => (petit.value = etroit.matches));
 // Chaque écran retrouve sa position au retour ; une note s'ouvre toujours en haut.
 const positions = new Map<string, number>();
 let ici = location.hash;
 history.scrollRestoration = 'manual';
+const zone = () => (petit.value ? document.scrollingElement : document.querySelector('.scene'));
 addEventListener('hashchange', () => {
-  positions.set(ici, scrollY);
+  positions.set(ici, zone()?.scrollTop ?? 0);
   ici = location.hash;
   route.value = lireRoute();
 });
 /** À appeler une fois l'écran affiché. */
-export const replacer = (): void => scrollTo(0, route.value.chemin ? 0 : (positions.get(ici) ?? 0));
+export const replacer = (): void => zone()?.scrollTo(0, route.value.chemin ? 0 : (positions.get(ici) ?? 0));
 /** Raccourci affiché. Un navigateur garde Ctrl+N pour lui : sur le web, c'est Alt+N. */
 export const touche = (c: string): string => `${c === 'N' && pf.genre === 'web' ? 'Alt' : 'Ctrl'} + ${c}`;
 export const aller = (h: string): void => void (location.hash = h);
 export const ouvrirNote = (chemin: string): void => aller(`note/${encodeURIComponent(chemin)}`);
 
+/** Ctrl + clic ouvre la note à côté de celle qui est affichée (ordinateur). */
+export const suivre = (e: MouseEvent, chemin: string): void => {
+  if ((e.ctrlKey || e.metaKey) && !petit.value && route.value.chemin) cote.value = chemin;
+  else ouvrirNote(chemin);
+};
 export function LienNote({ chemin, nom }: { chemin: string; nom?: string }) {
   return (
-    <button type="button" class="lien" onClick={() => ouvrirNote(chemin)}>
-      {nom ?? notes.value.get(chemin)?.titre ?? nomDe(chemin)}
+    <button type="button" class="lien" data-lien={chemin} onClick={(e) => suivre(e, chemin)}>
+      {nom ?? nomDeChemin(chemin)}
     </button>
+  );
+}
+export const lisibleChemin = (d: string): string => d.replaceAll('/', ' / ');
+
+/** Bouton réduit à son icône, avec son nom au survol et pour les lecteurs d'écran. */
+export const Bic = ({ nom, icone, faire, plein, actif, classe = '' }: { nom: string; icone: NomIcone; faire: (e: MouseEvent) => void; plein?: boolean; actif?: boolean; classe?: string }) => (
+  <button type="button" class={`ui-btn ui-btn--ghost ui-btn--icon ${classe}${plein ? ' plein' : ''}`} aria-label={nom} title={nom} onClick={faire} {...(actif !== undefined && { 'aria-pressed': actif })}><Icone nom={icone} /></button>
+);
+
+// ---------- Menus ----------
+export interface Choisir {
+  nom: string;
+  icone: NomIcone;
+  faire: () => void;
+}
+interface OuvertA {
+  x: number;
+  y: number;
+  haut: number;
+  groupes: { titre: string; l: Choisir[] }[];
+  retour: HTMLElement | null;
+}
+const menu = signal<OuvertA | null>(null);
+export const fermerMenu = (): void => void (menu.value = null);
+/** Ouvre un menu sous un élément, ou sous un point de la page. */
+export function ouvrirMenu(a: HTMLElement | { left: number; right: number; top: number; bottom: number }, groupes: { titre: string; l: Choisir[] }[]): void {
+  const r = a instanceof HTMLElement ? a.getBoundingClientRect() : a;
+  menu.value = { x: r.left, y: r.bottom + 6, haut: r.top, groupes: groupes.filter((g) => g.l.length), retour: a instanceof HTMLElement ? a : (document.activeElement as HTMLElement | null) };
+}
+export function Menu() {
+  const m = menu.value;
+  const r = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const d = r.current;
+    if (!m || !d) return;
+    const b = d.getBoundingClientRect();
+    if (!petit.value) {
+      d.style.left = `${Math.max(8, Math.min(m.x, innerWidth - b.width - 8))}px`;
+      d.style.top = `${m.y + b.height > innerHeight - 8 ? Math.max(8, m.haut - b.height - 6) : m.y}px`;
+    }
+    d.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    const dehors = (e: Event) => void (!d.contains(e.target as Node) && fermerMenu());
+    // Au prochain tour : le clic qui ouvre le menu ne doit pas le fermer.
+    const t = setTimeout(() => (addEventListener('pointerdown', dehors, true), addEventListener('hashchange', fermerMenu)));
+    return () => {
+      clearTimeout(t);
+      removeEventListener('pointerdown', dehors, true);
+      removeEventListener('hashchange', fermerMenu);
+    };
+  }, [m]);
+  if (!m) return null;
+  return (
+    <div class="pop" id="pop" role="menu" aria-label={m.groupes[0]?.titre || 'Actions'} ref={r} onKeyDown={(e) => {
+      const l = [...r.current!.querySelectorAll<HTMLElement>('button')];
+      const i = l.indexOf(document.activeElement as HTMLElement);
+      const vers = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: l.length - 1 }[e.key];
+      if (vers !== undefined) l[(vers + l.length) % l.length]?.focus();
+      else if (e.key === 'Escape' || e.key === 'Tab') (fermerMenu(), m.retour?.focus());
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    }}>
+      {m.groupes.map((g) => (
+        <div role="group" aria-label={g.titre} key={g.titre}>
+          {g.titre && <p class="titre-pop" aria-hidden="true">{g.titre}</p>}
+          {g.l.map((x) => <button type="button" role="menuitem" class="el" key={x.nom} onClick={() => (fermerMenu(), x.faire())}><Icone nom={x.icone} /><span>{x.nom}</span></button>)}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -76,11 +158,11 @@ export function Media({ chemin }: { chemin: string }) {
 }
 
 // ---------- Boîte de dialogue ----------
-export function Dialogue({ titre, fermer, bas, children }: { titre: string; fermer: () => void; bas?: boolean; children: ComponentChildren }) {
+export function Dialogue({ titre, fermer, children }: { titre: string; fermer: () => void; children: ComponentChildren }) {
   const r = useRef<HTMLDialogElement>(null);
   useEffect(() => r.current?.showModal(), []);
   return (
-    <dialog ref={r} class={bas ? 'tiroir' : ''} onClose={fermer} onClick={(e) => void (bas && e.target === r.current && fermer())} aria-label={titre}>
+    <dialog ref={r} class="tiroir" onClose={fermer} onClick={(e) => void (e.target === r.current && fermer())} aria-label={titre}>
       <div class="pile contenu-dialogue">
         <h2>{titre}</h2>
         {children}
@@ -95,7 +177,12 @@ export const dateLisible = (j: string): string => {
   if (n === 0) return 'aujourd’hui';
   if (n === 1) return 'demain';
   if (n === -1) return 'hier';
-  return d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
+  return d.toLocaleDateString('fr-FR', { ...(Math.abs(n) < 7 && { weekday: 'long' }), day: 'numeric', month: 'long', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }).replace(/(^|\s)1 (?=\p{L})/u, '$11er ');
+};
+/** « hier », « le 1 décembre » : pour une phrase. */
+export const leJour = (j: string): string => {
+  const d = dateLisible(j);
+  return /^\S+$/.test(d) ? d : `le ${d}`;
 };
 export const heureLisible = (d: Date): string => `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
 export { versTexte };

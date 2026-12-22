@@ -1,48 +1,29 @@
-import { signal } from '@preact/signals';
+// Coque : barre latérale et onglets sur ordinateur, barre du bas sur téléphone.
+import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { propositions } from '../assistant.ts';
 import { voix } from '../capture.ts';
-import { avis, direErreur, lancerSynchro, ouvert, pret, relire, synchro } from '../etat.ts';
+import { nomDe } from '../coeur/chemins.ts';
+import { gardeOnglet, jetees, nomDeChemin, onglets, vues } from '../coffre.ts';
+import { avis, direErreur, lancerSynchro, notes, ouvert, pret, relire, synchro } from '../etat.ts';
 import { installerMajWindows, majWindows } from '../maj-windows.ts';
 import { pf } from '../plateforme/index.ts';
 import { progres } from '../transcription.ts';
 import { Assistant } from './assistant.tsx';
 import { Capture } from './capture.tsx';
-import { aller, heureLisible, Icone, replacer, route, type Ecran, type NomIcone } from './commun.tsx';
+import { aller, Bic, heureLisible, Icone, Menu, ouvrirNote, petit, replacer, route, touche, type Ecran, type NomIcone } from './commun.tsx';
+import { Corbeille, MenuTelephone } from './divers.tsx';
 import { Graphe } from './graphe.tsx';
 import { Jour } from './jour.tsx';
-import { basculerEdition, Notes, NouvelleNote, proposerNouvelle } from './notes.tsx';
+import { Arbre, Etiquette, Notes, NouvelleNote, proposerNouvelle } from './notes.tsx';
+import { Apercu, basculerPalette, ouvrirJour, ouvrirPalette, Palette } from './palette.tsx';
 import { Reglages } from './reglages.tsx';
+import { BoutonTheme } from './theme.tsx';
+import { Vue } from './vues.tsx';
 
-const ECRANS: [Ecran, string, NomIcone][] = [
-  ['jour', 'Aujourd’hui', 'calendar-check'], ['notes', 'Notes', 'file-text'], ['capture', 'Capturer', 'plus'],
-  ['assistant', 'Assistant', 'sparkles'], ['graphe', 'Graphe', 'waypoints'], ['reglages', 'Réglages', 'settings'],
-];
-
-// ---------- Thème : système, clair, sombre (clé commune aux outils de gharel.github.io) ----------
-type Theme = 'light' | 'dark' | undefined;
-const theme = signal<Theme>(document.documentElement.dataset['theme'] as Theme);
-const THEMES: Theme[] = [undefined, 'light', 'dark'];
-function changerTheme() {
-  const t = THEMES[(THEMES.indexOf(theme.value) + 1) % 3];
-  theme.value = t;
-  if (t) document.documentElement.dataset['theme'] = t;
-  else delete document.documentElement.dataset['theme'];
-  try {
-    if (t) localStorage.setItem('skazy-outils:theme', t);
-    else localStorage.removeItem('skazy-outils:theme');
-  } catch {
-    // Le choix dure le temps de la session.
-  }
-}
-function BoutonTheme() {
-  const [nom, icone]: [string, NomIcone] = theme.value === 'light' ? ['clair', 'sun'] : theme.value === 'dark' ? ['sombre', 'moon'] : ['celui du système', 'contrast'];
-  return (
-    <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" onClick={changerTheme} aria-label={`Thème : ${nom}. Changer de thème`}>
-      <Icone nom={icone} />
-    </button>
-  );
-}
+const NOMS: Record<Ecran, string> = { jour: 'Aujourd’hui', notes: 'Notes', capture: 'Capturer', assistant: 'Assistant', graphe: 'Graphe', reglages: 'Réglages', vue: 'Vue', etiquette: 'Étiquette', corbeille: 'Corbeille', menu: 'Menu' };
+const COTE: [Ecran, NomIcone][] = [['jour', 'calendar-check'], ['notes', 'file-text'], ['capture', 'plus'], ['assistant', 'sparkles'], ['graphe', 'waypoints']];
+const BAS: [Ecran, NomIcone][] = [['jour', 'calendar-check'], ['notes', 'file-text'], ['capture', 'plus'], ['assistant', 'sparkles'], ['menu', 'menu']];
 
 const Marque = () => (
   <span class="ui-appbar__brand">
@@ -73,21 +54,55 @@ function EtatSynchro({ court }: { court?: boolean }) {
   return court ? (
     <button type="button" class={`ui-btn ui-btn--ghost ui-btn--icon etat-court ${s.etat}`} onClick={agir} aria-label={`${texte}. ${s.etat === 'non' ? 'Régler' : 'Synchroniser'}`}><Icone nom={icone} /></button>
   ) : (
-    <button type="button" class={`etat att ${s.etat}`} onClick={agir}><Icone nom={icone} />{texte}</button>
+    <button type="button" class={`el etat att ${s.etat}`} onClick={agir} title={s.etat === 'non' ? 'Régler la synchro' : 'Synchroniser'}><Icone nom={icone} /><span>{texte}</span></button>
   );
 }
 
-function Nav({ classe, n }: { classe: string; n: number }) {
+/** Nombre de propositions qui attendent un accord. */
+const Pastille = () => (propositions.value.length ? <span class="nb" aria-label={`, ${propositions.value.length} à valider`}>{propositions.value.length}</span> : null);
+const El = ({ id, icone, children }: { id: Ecran; icone: NomIcone; children?: ComponentChildren }) => {
+  const { ecran, chemin } = route.value;
+  return <button type="button" class="el" onClick={() => aller(id)} {...(ecran === id && !chemin && { 'aria-current': 'page' as const })}><Icone nom={icone} /><span>{NOMS[id]}</span>{children}</button>;
+};
+function Bas() {
+  const { ecran, chemin, mode } = route.value;
+  const ici: Ecran = ['vue', 'etiquette'].includes(ecran) ? 'notes' : ['graphe', 'reglages', 'corbeille'].includes(ecran) ? 'menu' : ecran;
   // Appuyer sur l'écran déjà ouvert revient à son début.
-  const ouvrir = (id: Ecran) => (route.value.ecran === id && !route.value.chemin && !route.value.mode ? scrollTo({ top: 0, behavior: 'smooth' }) : aller(id));
+  const ouvrir = (id: Ecran) => (ecran === id && !chemin && !mode ? scrollTo({ top: 0, behavior: 'smooth' }) : aller(id));
+  return <nav class="bas" aria-label="Écrans">{BAS.map(([id, icone]) => <button type="button" key={id} onClick={() => ouvrir(id)} {...(ici === id && { 'aria-current': 'page' as const })}><Icone nom={icone} /><span>{NOMS[id]}</span>{id === 'assistant' && <Pastille />}</button>)}</nav>;
+}
+function Cote() {
   return (
-    <nav class={classe} aria-label="Écrans">
-      {ECRANS.slice(0, n).map(([id, nom, icone]) => (
-        <button type="button" key={id} onClick={() => ouvrir(id)} {...(route.value.ecran === id && { 'aria-current': 'page' as const })}>
-          <Icone nom={icone} />
-          <span>{nom}{id === 'assistant' && propositions.value.length > 0 && <span class="nombre" aria-label={`, ${propositions.value.length} à valider`}>{propositions.value.length}</span>}</span>
-        </button>
+    <aside class="cote" aria-label="Barre latérale">
+      <div class="ui-appbar"><Marque /><div class="ui-appbar__actions"><BoutonTheme /><LienPerso /></div></div>
+      <button type="button" class="chercher" onClick={ouvrirPalette}><Icone nom="search" />Chercher ou agir <kbd>{touche('K')}</kbd></button>
+      <nav class="nav" aria-label="Écrans">{COTE.map(([id, icone]) => <El key={id} id={id} icone={icone}>{id === 'assistant' && <Pastille />}</El>)}</nav>
+      <Arbre />
+      <div class="pied"><El id="corbeille" icone="trash-2">{jetees.value.length > 0 && <span class="att">{jetees.value.length}</span>}</El><El id="reglages" icone="settings" /><EtatSynchro /></div>
+    </aside>
+  );
+}
+function Onglets() {
+  const { chemin } = route.value;
+  const l = onglets.value.filter((c) => notes.value.has(c));
+  const fermer = (c: string) => {
+    const i = l.indexOf(c);
+    onglets.value = onglets.value.filter((x) => x !== c);
+    if (c !== chemin) return;
+    const suite = l[i + 1] ?? l[i - 1];
+    if (suite) ouvrirNote(suite);
+    else aller('notes');
+  };
+  if (!l.length) return null;
+  return (
+    <nav class="onglets" aria-label="Onglets">
+      {l.map((c) => (
+        <div class={`onglet${c === chemin ? ' on' : ''}`} key={c} onAuxClick={(e) => void (e.button === 1 && (e.preventDefault(), fermer(c)))}>
+          <button type="button" onClick={() => ouvrirNote(c)} {...(c === chemin && { 'aria-current': 'page' as const })}>{nomDeChemin(c)}</button>
+          <button type="button" class="fermer" aria-label={`Fermer l’onglet ${nomDeChemin(c)}`} onClick={() => fermer(c)}><Icone nom="x" /></button>
+        </div>
       ))}
+      <Bic nom="Ouvrir une autre note" icone="plus" faire={ouvrirPalette} />
     </nav>
   );
 }
@@ -122,65 +137,78 @@ const Avis = () => (
   </div>
 );
 
+const ecranDe = () => {
+  const { ecran, mode } = route.value;
+  switch (ecran) {
+    case 'jour': return <Jour />;
+    case 'notes': return <Notes />;
+    case 'capture': return <Capture />;
+    case 'assistant': return <Assistant />;
+    case 'graphe': return <Graphe choisie={mode} />;
+    case 'vue': return <Vue key={mode} id={mode} />;
+    case 'etiquette': return <Etiquette nom={mode ?? ''} />;
+    case 'corbeille': return <Corbeille />;
+    case 'menu': return <MenuTelephone />;
+    case 'reglages': return <Reglages />;
+  }
+};
 export function App() {
-  const { ecran } = route.value;
+  const { ecran, chemin, mode } = route.value;
   useLayoutEffect(replacer, [route.value]);
   useEffect(() => {
-    const touche = (e: KeyboardEvent) => {
-      if ((pf.genre === 'windows' && ouvert.value === null) || document.querySelector('dialog[open]') || e.shiftKey) return;
+    const auClavier = (e: KeyboardEvent) => {
+      if ((pf.genre === 'windows' && ouvert.value === null) || e.shiftKey) return;
       const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
       const k = e.key.toLowerCase();
-      if (ctrl && k === 'k') {
-        // Sur un grand écran, la liste est déjà à côté de la note.
-        if (route.value.ecran !== 'notes' || innerWidth < 900) aller('notes');
-        setTimeout(() => document.querySelector<HTMLInputElement>('#cherche')?.select(), 50);
-      } else if (ctrl && k === 'e') basculerEdition();
+      const boiteOuverte = document.querySelector('dialog[open]:not(.palette)');
+      if (ctrl && k === 'k' && !boiteOuverte) basculerPalette();
+      else if (document.querySelector('dialog[open]')) return;
+      else if (ctrl && k === 'j') ouvrirJour();
       else if (pf.genre === 'web' ? e.altKey && !e.ctrlKey && e.code === 'KeyN' : ctrl && k === 'n') proposerNouvelle();
       else return;
       e.preventDefault();
     };
     const message = (e: MessageEvent<{ type?: string; hash?: string }>) => void (e.data?.type === 'ouvrir' && e.data.hash && (location.hash = e.data.hash));
-    addEventListener('keydown', touche);
+    addEventListener('keydown', auClavier);
     navigator.serviceWorker?.addEventListener('message', message);
     return () => {
-      removeEventListener('keydown', touche);
+      removeEventListener('keydown', auClavier);
       navigator.serviceWorker?.removeEventListener('message', message);
     };
   }, []);
+  // Une proposition se lit et s'accepte ici : le message qui l'annonce ne doit pas la recouvrir.
+  useEffect(() => void (ecran === 'assistant' && (avis.value = null)), [ecran]);
+  const presente = Boolean(chemin && notes.value.has(chemin));
+  useEffect(() => void (presente && gardeOnglet(chemin!)), [chemin, presente]);
   useEffect(() => {
-    document.title = `${ECRANS.find(([id]) => id === ecran)![1]} · Cortex`;
-  }, [ecran]);
+    const nom = chemin ? nomDe(chemin) : ecran === 'vue' ? (vues.value.find((v) => v.id === mode)?.nom ?? NOMS.vue) : ecran === 'etiquette' ? `#${mode}` : NOMS[ecran];
+    document.title = `${nom} · Cortex`;
+  }, [route.value, vues.value]);
   const ferme = pf.genre === 'windows' && ouvert.value === null;
-  if (ferme) return <><header class="haut ui-appbar seul"><Marque /><div class="ui-appbar__actions"><BoutonTheme /></div></header><main><Accueil /></main><Avis /></>;
+  if (ferme) return <><header class="haut ui-appbar seul"><Marque /><div class="ui-appbar__actions"><BoutonTheme /></div></header><main class="scene"><Accueil /></main><Avis /></>;
+  const bandeaux = (
+    <>
+      {voix.value.etat === 'cours' && ecran !== 'capture' && <button type="button" class="ui-btn ui-btn--outline bandeau" onClick={() => aller('capture/voix')}><Icone nom="mic" />Dictée en cours : y revenir</button>}
+      {majWindows.value.etat === 'prete' && <button type="button" class="ui-btn ui-btn--outline bandeau" onClick={() => void installerMajWindows()}><Icone nom="refresh-cw" />Cortex {majWindows.value.version} est prêt : redémarrer</button>}
+      {progres.value && ecran !== 'capture' && <p class="att bandeau" role="status">{progres.value}</p>}
+    </>
+  );
   return (
     <>
       <div class="app">
-        <aside class="cote" aria-label="Barre latérale">
-          <div class="ui-appbar"><Marque /><div class="ui-appbar__actions"><BoutonTheme /><LienPerso /></div></div>
-          <Nav classe="nav" n={6} />
-          <EtatSynchro />
-        </aside>
-        <div>
-          <header class="haut ui-appbar">
-            <Marque />
-            <div class="ui-appbar__actions">
-              <EtatSynchro court />
-              <BoutonTheme />
-              <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon" onClick={() => aller('reglages')} aria-label="Réglages"><Icone nom="settings" /></button>
-              <LienPerso />
-            </div>
-          </header>
-          <main>
-            {voix.value.etat === 'cours' && ecran !== 'capture' && <button type="button" class="ui-btn ui-btn--outline bandeau" onClick={() => aller('capture/voix')}><Icone nom="mic" />Dictée en cours : y revenir</button>}
-            {majWindows.value.etat === 'prete' && <button type="button" class="ui-btn ui-btn--outline bandeau" onClick={() => void installerMajWindows()}><Icone nom="refresh-cw" />Cortex {majWindows.value.version} est prêt : redémarrer</button>}
-            {progres.value && <p class="att bandeau" role="status">{progres.value}</p>}
-            {!pret.value ? <p class="att">Lecture des notes…</p>
-              : ecran === 'jour' ? <Jour /> : ecran === 'notes' ? <Notes /> : ecran === 'capture' ? <Capture /> : ecran === 'assistant' ? <Assistant /> : ecran === 'graphe' ? <Graphe /> : <Reglages />}
-          </main>
+        {!petit.value && <Cote />}
+        <div class="centre">
+          {petit.value ? (
+            <header class="haut ui-appbar"><Marque /><div class="ui-appbar__actions"><Bic nom="Chercher ou agir" icone="search" faire={ouvrirPalette} /><EtatSynchro court /><LienPerso /></div></header>
+          ) : <Onglets />}
+          <main>{bandeaux}{pret.value ? ecranDe() : <div class="scene"><p class="att">Lecture des notes…</p></div>}</main>
         </div>
       </div>
-      <Nav classe="bas" n={5} />
+      {petit.value && <Bas />}
       <NouvelleNote />
+      <Palette />
+      <Menu />
+      <Apercu />
       <Avis />
     </>
   );

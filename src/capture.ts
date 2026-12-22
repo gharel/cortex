@@ -1,14 +1,15 @@
 // Capture : une note Markdown dans la boîte de réception, et son fichier (son, dessin, photo) juste à côté.
 import { signal } from '@preact/signals';
-import { fichierDe, nomFichier } from './coeur/chemins.ts';
+import { fichierDe, joindre, nomFichier } from './coeur/chemins.ts';
 import { finDeLigne, poserPropriete } from './coeur/md.ts';
 import { versOctets } from './coeur/octets.ts';
 import { jourLocal } from './coeur/taches.ts';
-import { boite, creerNote, direErreur, ecrireMedia, ecrireNote, notes } from './etat.ts';
+import { boite, creerNote, direErreur, ecrireMedia, ecrireNote, notes, supprimer } from './etat.ts';
 import { pf } from './plateforme/index.ts';
+import { reglages } from './reglages.ts';
 
-const horodate = (d = new Date()) => `${jourLocal(d)} ${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
-const tete = (plus = '') => `---\ntype: note\ncreated: ${jourLocal()}\n${plus}---\n`;
+export const horodate = (d = new Date()) => `${jourLocal(d)} ${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+const tete = (plus = '') => `---\ncreated: ${jourLocal()}\n${plus}---\n`;
 
 export function garderTexte(t: string): Promise<string> {
   const [premiere = '', ...reste] = t.trim().split('\n');
@@ -18,11 +19,14 @@ export function garderTexte(t: string): Promise<string> {
   // Une première ligne longue est un paragraphe, pas un titre : elle reste entière dans la note.
   return creerNote(boite.value, nom, `${tete()}# ${court ? titre : nom}\n\n${(court ? reste.join('\n') : t).trim()}\n`);
 }
-async function garderMedia(genre: string, octets: Uint8Array, ext: string, plus = '', texte = ''): Promise<string> {
+async function garderMedia(genre: string, octets: Uint8Array, ext: string, plus = '', texte = '', titre = ''): Promise<string> {
   const nom = `${genre} ${horodate()}`;
   // Le fichier d'abord : une note sans son fichier serait trompeuse, l'inverse se rattrape.
   const media = fichierDe(await ecrireMedia(boite.value, `${nom}.${ext}`, octets));
-  return creerNote(boite.value, nom, `${tete(plus)}# ${nom}\n\n![[${media}]]\n${texte ? `\n${texte}\n` : ''}`);
+  const garde = genre !== 'Note vocale' || !texte || reglages.value.garderSon;
+  const c = await creerNote(boite.value, nomFichier(titre) || nom, `${tete(plus)}# ${titre || nom}\n\n${garde ? `![[${media}]]\n` : ''}${texte ? `${garde ? '\n' : ''}${texte}\n` : ''}`);
+  if (!garde) await supprimer(joindre(boite.value, media));
+  return c;
 }
 
 // ---------- Voix ----------
@@ -79,11 +83,13 @@ export async function enregistrer(): Promise<void> {
   arret = () => m.stop();
 }
 export const oublierVoix = (): void => void (voix.value = REPOS);
-export async function garderVoix(): Promise<string> {
+/** Garde le son ; avec `texte`, la dictée est déjà transcrite. */
+export async function garderVoix(texte = '', titre = ''): Promise<string> {
   const { son } = voix.value;
   if (!son) throw new Error('Rien n’est enregistré.');
   const ext = /mp4|aac/.test(son.type) ? 'm4a' : /ogg/.test(son.type) ? 'ogg' : 'webm';
-  const c = await garderMedia('Note vocale', new Uint8Array(await son.arrayBuffer()), ext, 'transcription: attente\n');
+  const octets = new Uint8Array(await son.arrayBuffer());
+  const c = await garderMedia('Note vocale', octets, ext, `transcription: ${texte ? 'faite' : 'attente'}\n`, texte, titre);
   oublierVoix();
   return c;
 }
@@ -97,7 +103,8 @@ export function garderDessin(traits: Trait[], l: number, h: number): Promise<str
 }
 
 // ---------- Photo ----------
-export async function garderPhoto(f: Blob, texte: string): Promise<string> {
+/** Image prête à ranger dans le coffre : réduite à 2 000 pixels. Une capture d'écran (PNG) reste nette. */
+export async function reduireImage(f: Blob): Promise<{ octets: Uint8Array; ext: 'jpg' | 'png' }> {
   // Réduite et réencodée : moins lourde à synchroniser, et sans la position GPS de la prise de vue.
   const image = await createImageBitmap(f).catch(() => {
     throw new Error('Cette image n’est pas lisible par le navigateur.');
@@ -111,9 +118,25 @@ export async function garderPhoto(f: Blob, texte: string): Promise<string> {
   x.fillRect(0, 0, c.width, c.height);
   x.drawImage(image, 0, 0, c.width, c.height);
   image.close();
-  const b = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
-  if (!b) throw new Error('La photo n’a pas pu être enregistrée.');
-  return garderMedia('Photo', new Uint8Array(await b.arrayBuffer()), 'jpg', '', texte.trim());
+  const en = (type: string) => new Promise<Blob | null>((ok) => c.toBlob(ok, type, 0.85));
+  const png = f.type === 'image/png' ? await en('image/png') : null;
+  const net = png && png.size < 1_500_000 ? png : null;
+  const b = net ?? (await en('image/jpeg'));
+  if (!b) throw new Error('L’image n’a pas pu être enregistrée.');
+  return { octets: new Uint8Array(await b.arrayBuffer()), ext: net ? 'png' : 'jpg' };
+}
+export async function garderPhoto(f: Blob, texte: string): Promise<string> {
+  const { octets, ext } = await reduireImage(f);
+  return garderMedia('Photo', octets, ext, '', texte.trim());
+}
+/** Range des images à côté d'une note. Rend le nom de chaque fichier. */
+export async function garderImages(dossier: string, l: Blob[]): Promise<string[]> {
+  const r: string[] = [];
+  for (const f of l) {
+    const { octets, ext } = await reduireImage(f);
+    r.push(fichierDe(await ecrireMedia(dossier, `Image ${horodate()}.${ext}`, octets)));
+  }
+  return r;
 }
 
 // ---------- Lien ----------
