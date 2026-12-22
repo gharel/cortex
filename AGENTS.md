@@ -20,7 +20,7 @@ Application de notes Markdown. Lire `docs/ARCHITECTURE.md` avant de toucher à l
 
 ## Vérifier
 
-`npm run check`, `npm run test:e2e`, puis `cargo test` dans `src-tauri`. L’application Windows construite : `node tests/windows/essai.mjs`. La mise à jour : `node tests/windows/maj.mjs`, dans l’intégration continue (sur un poste, construire les deux versions avec un `productName` et un `identifier` d’essai). La transcription réelle : `tests/e2e/whisper.manuel.ts`.
+`npm run check`, `npm run test:e2e`, puis `cargo test` dans `src-tauri`. L’application Windows construite : `node tests/windows/essai.mjs`, puis la version portable : `node tests/windows/portable.mjs`. La mise à jour : `node tests/windows/maj.mjs`, dans l’intégration continue (sur un poste, construire les deux versions avec un `productName` et un `identifier` d’essai). La transcription réelle : `tests/e2e/whisper.manuel.ts`.
 
 ## Publier
 

@@ -164,6 +164,7 @@ test('ajoute une tâche avec rappel et notifie à l’heure', async ({ page, con
     Object.assign(window, { Notification: class { static permission = 'granted'; static requestPermission(): Promise<string> { return Promise.resolve('granted'); } constructor(t: string) { l.push(t); } } });
   });
   await ouvrir(page, '#jour', { rappels: true });
+  await page.getByRole('button', { name: /Partir d’une structure prête/ }).click();
   await page.getByLabel('Nouvelle tâche').fill('Appeler le garage');
   await page.getByRole('button', { name: 'Plus d’options' }).click();
   await page.getByLabel('Rappel à').fill('09:10');
@@ -210,6 +211,7 @@ test('la recherche montre le passage, et la liste garde sa place au retour', asy
   const page = await ctx.newPage();
   await relier(page, 'iPhone');
   await aller(page, 'notes');
+  await page.getByRole('button', { name: /^40 DIVERS/ }).click();
   await page.getByRole('button', { name: 'Fiche 38', exact: true }).scrollIntoViewIfNeeded();
   const avant = await page.evaluate(() => scrollY);
   expect(avant).toBeGreaterThan(500);

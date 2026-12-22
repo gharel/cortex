@@ -22,7 +22,7 @@ pub fn empreinte(o: &[u8]) -> String {
 }
 
 /// Chemin relatif sans remontée, sans dossier caché (sauf `.cortex`) ni nom refusé par Windows.
-fn verifier(chemin: &str) -> Result<(), String> {
+pub fn verifier(chemin: &str) -> Result<(), String> {
     let reserve = |p: &str| {
         let n = p.split('.').next().unwrap_or("").trim().to_ascii_lowercase();
         matches!(n.as_str(), "con" | "prn" | "aux" | "nul")

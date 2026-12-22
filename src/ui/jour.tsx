@@ -4,9 +4,9 @@ import { dossierDe, nomDe } from '../coeur/chemins.ts';
 import { ecrireTache, jourLocal, plusJours, texteRegle, type Saisie } from '../coeur/taches.ts';
 import { valeur } from '../coeur/vues.ts';
 import { ajouterTache, nomDeChemin, nomNote } from '../coffre.ts';
-import { actives, aTrier, boite, cocherTache, dire, direErreur, lisible, notes, recentes, synchro, type NoteLue } from '../etat.ts';
-import { pf } from '../plateforme/index.ts';
-import { aller, Bic, dateLisible, Icone, leJour, LienNote, ouvrirNote } from './commun.tsx';
+import { actives, aTrier, boite, cocherTache, dire, direErreur, lisible, recentes, type NoteLue } from '../etat.ts';
+import { Exemple } from './bienvenue.tsx';
+import { Bic, dateLisible, Icone, leJour, LienNote, ouvrirNote } from './commun.tsx';
 import { menuDossiers, jeter } from './note.tsx';
 import { ouvrirJour } from './palette.tsx';
 import { ChampsTache, ModifierTache } from './tache.tsx';
@@ -112,20 +112,13 @@ export function Jour() {
   const datees = toutes.filter(({ t }) => jourDe(t)).sort((a, b) => `${jourDe(a.t)}${a.t.rappel ?? ''}`.localeCompare(`${jourDe(b.t)}${b.t.rappel ?? ''}`));
   const entre = (f: (j: string) => boolean) => datees.filter(({ t }) => f(jourDe(t)!));
   const sans = toutes.filter(({ t }) => !jourDe(t));
-  const neuf = !notes.value.size && synchro.value.etat !== 'cours';
   const basculer = (g: Genre) => () => poserOuverts({ ...ouverts, [g]: !ouverts[g] });
   const sauter = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
   return (
     <div class="scene"><section class="ecran">
       <div class="rang entre"><div><h1>Aujourd’hui</h1><p class="att date">{new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
         <button type="button" class="ui-btn ui-btn--outline" onClick={ouvrirJour}><Icone nom="book-open" />Note du jour</button></div>
-      {neuf && (
-        <div class="ui-card">
-          <h2>Bienvenue</h2>
-          {pf.genre === 'web' ? <p>Écris ta première note : elle reste sur cet appareil. Pour la retrouver sur les autres, active la synchro quand tu veux.</p> : <p>Ton dossier est prêt. Écris ta première note : elle y sera rangée dans un fichier à elle.</p>}
-          <div class="rang"><button type="button" class="ui-btn" onClick={() => aller('capture/texte')}>Écrire une note</button>{pf.genre === 'web' && <button type="button" class="ui-btn ui-btn--outline" onClick={() => aller('reglages/notes')}>Activer la synchro</button>}</div>
-        </div>
-      )}
+      <Exemple />
       {(aTrier.value.length > 0 || sans.length > 0) && (
         <div class="rang sauts">
           {aTrier.value.length > 0 && <button type="button" class="puce" onClick={() => sauter('a-trier')}><Icone nom="folder-input" />À trier <span class="att">{aTrier.value.length}</span></button>}

@@ -39,14 +39,54 @@ fn reussir(racine: &Path, args: &[&str]) -> Result<String, String> {
     if o.status.success() { Ok(texte(&o.stdout)) } else { Err(format!("Git a échoué ({}) : {}", args[0], texte(&o.stderr))) }
 }
 
+/// Un état passé du fichier dans le dépôt.
+#[derive(serde::Serialize, Debug)]
+pub struct Passe {
+    pub commit: String,
+    /// En millisecondes.
+    pub quand: u64,
+    pub message: String,
+    /// Chemin du fichier à ce moment-là : il a pu être renommé.
+    pub chemin: String,
+}
+/// Vrai si le dossier est la racine de son dépôt. Un dossier de notes posé dans un autre dépôt n'est ni synchronisé
+/// ni raconté : ce dépôt a sa propre vie.
+fn est_depot(racine: &Path) -> bool {
+    let vrai = |p: &Path| std::fs::canonicalize(p).ok();
+    reussir(racine, &["rev-parse", "--show-toplevel"]).is_ok_and(|h| vrai(Path::new(&h)).is_some_and(|h| vrai(racine) == Some(h)))
+}
+/// Historique d'une note, 300 états à la fois, renommages suivis. `None` sans dépôt.
+pub fn histoire(racine: &Path, chemin: &str, saut: usize) -> Result<Option<Vec<Passe>>, String> {
+    if !est_depot(racine) || !git(racine, &["rev-parse", "-q", "--verify", "HEAD"])?.status.success() {
+        return Ok(None);
+    }
+    // Pas de `--skip` : git ne suivrait plus un renommage fait dans les commits sautés.
+    let format = "--format=%x1e%H%x1f%ct%x1f%s";
+    let r = reussir(racine, &["log", "--follow", "--no-merges", "--name-only", "-n", &(saut + 300).to_string(), format, "--", chemin])?;
+    let un = |l: &str| {
+        let (tete, suite) = l.split_once('\n').unwrap_or((l, ""));
+        let mut c = tete.split('\u{1f}');
+        let (commit, quand, message) = (c.next()?, c.next()?.parse::<u64>().ok()?, c.next().unwrap_or(""));
+        let nom = suite.lines().map(str::trim).find(|x| !x.is_empty()).unwrap_or(chemin);
+        Some(Passe { commit: commit.into(), quand: quand * 1000, message: message.into(), chemin: nom.into() })
+    };
+    Ok(Some(r.split('\u{1e}').filter(|l| !l.trim().is_empty()).skip(saut).filter_map(un).collect()))
+}
+/// Contenu d'un fichier à un commit, avec les fins de ligne du poste. `None` s'il n'y était pas.
+pub fn lire_passe(racine: &Path, commit: &str, chemin: &str) -> Result<Option<Vec<u8>>, String> {
+    if commit.len() < 40 || !commit.chars().all(|c| c.is_ascii_hexdigit()) || !est_depot(racine) {
+        return Err("Version inconnue.".into());
+    }
+    let o = git(racine, &["cat-file", "--filters", &format!("{commit}:{chemin}")])?;
+    Ok(o.status.success().then_some(o.stdout))
+}
+
 struct Amont {
     distant: String,
     branche: String,
 }
 fn amont(racine: &Path) -> Option<Amont> {
-    let haut = reussir(racine, &["rev-parse", "--show-toplevel"]).ok()?;
-    // Un dossier de notes posé dans un autre dépôt n'est pas synchronisé : ce dépôt a sa propre vie.
-    if std::fs::canonicalize(haut).ok()? != std::fs::canonicalize(racine).ok()? {
+    if !est_depot(racine) {
         return None;
     }
     let b = reussir(racine, &["symbolic-ref", "--short", "HEAD"]).ok()?;
@@ -256,6 +296,25 @@ mod tests {
         s(&k.b, "B");
         assert!(k.b.join(".cortex/propositions/p.json").exists() && k.b.join("d/é.md").exists());
         assert!(!k.b.join(".trash").exists() && !k.b.join(".obsidian").exists());
+    }
+    #[test]
+    fn raconte_les_versions_d_une_note_meme_renommee() {
+        let k = banc();
+        fs::create_dir(k.a.join("d")).unwrap();
+        fs::write(k.a.join("n.md"), "un\ndeux\ntrois\nquatre\nCINQ\n").unwrap();
+        s(&k.a, "PC");
+        fs::rename(k.a.join("n.md"), k.a.join("d/é.md")).unwrap();
+        s(&k.a, "PC");
+        let h = histoire(&k.a, "d/é.md", 0).unwrap().unwrap();
+        assert_eq!(h.iter().map(|p| p.chemin.as_str()).collect::<Vec<_>>(), ["d/é.md", "n.md", "n.md"]);
+        assert_eq!(h[0].message, "Cortex : depuis PC");
+        assert!(h[2].quand > 1_700_000_000_000);
+        let texte = |i: usize| String::from_utf8(lire_passe(&k.a, &h[i].commit, &h[i].chemin).unwrap().unwrap()).unwrap();
+        assert!(texte(1).contains("CINQ") && texte(2).contains("cinq"));
+        assert_eq!(histoire(&k.a, "d/é.md", 1).unwrap().unwrap().len(), 2);
+        assert!(lire_passe(&k.a, &h[2].commit, "absente.md").unwrap().is_none());
+        assert!(lire_passe(&k.a, "HEAD", "n.md").is_err());
+        assert!(histoire(tempfile::tempdir().unwrap().path(), "n.md", 0).unwrap().is_none());
     }
     #[test]
     fn ignore_un_dossier_sans_depot_ou_dans_un_autre_depot() {

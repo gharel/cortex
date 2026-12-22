@@ -11,7 +11,7 @@
   },
   "app": {
     "withGlobalTauri": false,
-    "windows": [{ "label": "principale", "title": "Cortex", "width": 1280, "height": 860, "minWidth": 360, "minHeight": 480 }],
+    "windows": [{ "label": "principale", "create": false, "title": "Cortex", "width": 1280, "height": 860, "minWidth": 360, "minHeight": 480 }],
     "security": {
       "csp": "default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'self' blob: ipc: http://ipc.localhost https://api.anthropic.com https://huggingface.co https://*.huggingface.co https://*.hf.co",
       "dangerousDisableAssetCspModification": ["style-src"]

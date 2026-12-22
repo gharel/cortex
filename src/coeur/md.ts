@@ -99,16 +99,28 @@ export function analyser(chemin: string, texte: string): Note {
 }
 
 /** Retrouve la note visée par [[cible]], comme Obsidian : chemin exact, puis nom de fichier (le chemin le plus court gagne). */
-export function resoudre(cible: string, chemins: Iterable<string>): string | undefined {
-  const norme = (c: string) => c.replace(/\.md$/i, '').normalize('NFC').toLowerCase();
-  const n = norme(cible);
-  let meilleur: string | undefined;
+export const resoudre = (cible: string, chemins: Iterable<string>): string | undefined => indexer(chemins)(cible);
+const norme = (c: string) => c.replace(/\.md$/i, '').normalize('NFC').toLowerCase();
+/** Même recherche pour beaucoup de liens : les chemins ne sont lus qu'une fois. */
+export function indexer(chemins: Iterable<string>): (cible: string) => string | undefined {
+  const exacts = new Map<string, string>();
+  const parNom = new Map<string, [string, string][]>();
   for (const c of chemins) {
     const s = norme(c);
-    if (s === n) return c;
-    if (s.endsWith(`/${n}`) && (!meilleur || c.length < meilleur.length)) meilleur = c;
+    if (!exacts.has(s)) exacts.set(s, c);
+    const i = s.lastIndexOf('/');
+    if (i < 0) continue;
+    const nom = s.slice(i + 1);
+    if (parNom.has(nom)) parNom.get(nom)!.push([s, c]);
+    else parNom.set(nom, [[s, c]]);
   }
-  return meilleur;
+  return (cible) => {
+    const n = norme(cible);
+    if (exacts.has(n)) return exacts.get(n);
+    let meilleur: string | undefined;
+    for (const [s, c] of parNom.get(n.slice(n.lastIndexOf('/') + 1)) ?? []) if (s.endsWith(`/${n}`) && (!meilleur || c.length < meilleur.length)) meilleur = c;
+    return meilleur;
+  };
 }
 
 /** Fin de ligne du fichier, pour écrire comme lui. */

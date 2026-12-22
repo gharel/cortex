@@ -1,5 +1,5 @@
 // Une note ouverte : titre, propriétés, texte, et ce qui l'entoure.
-import { useSignal } from '@preact/signals';
+import { signal, useSignal } from '@preact/signals';
 import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { lancer, travail } from '../assistant.ts';
@@ -7,14 +7,18 @@ import { dossierDe, fichierDe, joindre, nomDe, nomFichier } from '../coeur/chemi
 import { enTete, titrer } from '../coeur/md.ts';
 import { remplir } from '../coeur/modeles.ts';
 import { champsDe, DISCRETES, genreDe, nomChamp, NOMS, nomLien, nomValeur, poser, typeVise, type Champ } from '../coeur/proprietes.ts';
-import { valeur } from '../coeur/vues.ts';
-import { ajouterLigne, basculerFavori, changerPropriete, citations, cote, favoris, memeNom, modeles, nomDeChemin, nomNote, onglets, valeursDe, type Modele } from '../coffre.ts';
-import { actives, archives, aRelier, deplacer, dire, direErreur, dossierModeles, dossierProbable, dossiers, DOSSIERS_NEUFS, ecrireNote, estModele, lisible, notes, recentes, supprimerNote, viser, type NoteLue } from '../etat.ts';
+import { jourLocal } from '../coeur/taches.ts';
+import { nouveauType, titreLiees, valeur } from '../coeur/vues.ts';
+import { ajouterLigne, basculerFavori, changerPropriete, citations, cote, dossierPour, favoris, liees, memeNom, modeleDe, modeles, nomDeChemin, nomNote, notesDuType, onglets, valeursDe, type Modele } from '../coffre.ts';
+import { archives, aRelier, deplacer, dire, direErreur, dossierModeles, dossierProbable, dossiers, DOSSIERS_NEUFS, ecrireNote, estModele, lisible, notes, recentes, supprimerNote, viser, type NoteLue } from '../etat.ts';
 import { pf } from '../plateforme/index.ts';
 import { regler, reglages } from '../reglages.ts';
-import { aller, Bic, Dialogue, Icone, leJour, LienNote, lisibleChemin, ouvrirMenu, ouvrirNote, petit, route, type Choisir, type NomIcone } from './commun.tsx';
+import { aller, Bic, dateLisible, Dialogue, Icone, leJour, LienNote, lisibleChemin, ouvrirMenu, ouvrirNote, ouvrirVersions, petit, route, type Choisir, type NomIcone } from './commun.tsx';
 import { aEcrire, editions, enAttente } from './edition.ts';
 import { Autour } from './graphe.tsx';
+import { useMorceaux } from './morceaux.tsx';
+import { proposerNouvelle } from './notes.tsx';
+import { garderVersion } from './versions.tsx';
 
 const Editeur = lazy(() => import('./editeur.tsx'));
 /** Écrit ce qui est en cours de frappe avant d'agir sur le fichier. */
@@ -107,7 +111,7 @@ export function ChampPropriete({ n, cle, annonce }: { n: NoteLue; cle: string; a
   const nom = `${nomChamp(cle)}, ${nomNote(n)}`;
   const garder = (v: string | string[]) => void apres(n.chemin).then(() => changerPropriete(n.chemin, cle, v, annonce ? `« ${nomNote(n)} » est à jour.` : undefined)).catch(direErreur);
   if (genre === 'choix' || genre === 'note') {
-    const l = genre === 'choix' ? valeursDe(cle) : actives.value.filter((x) => valeur(x, 'type') === typeVise(cle) && x.chemin !== n.chemin).map((x) => nomDe(x.chemin)).sort((a, b) => a.localeCompare(b, 'fr'));
+    const l = genre === 'choix' ? valeursDe(cle) : notesDuType(typeVise(cle)).filter((x) => x !== n.chemin).map(nomDe);
     const tous = c.valeur && !l.includes(c.valeur) ? [c.valeur, ...l] : l;
     return (
       <select aria-label={nom} value={c.valeur} onChange={(e) => garder(genre === 'note' && e.currentTarget.value ? `[[${e.currentTarget.value}]]` : e.currentTarget.value)}>
@@ -144,13 +148,31 @@ async function typer(chemin: string, m: Modele): Promise<void> {
   const ecrit = await ecrireNote(chemin, t, n.texte);
   dire(`Propriétés du modèle « ${m.nom} » ajoutées.`, { action: { nom: 'Annuler', faire: () => void ecrireNote(chemin, n.texte, ecrit).catch(direErreur) } });
 }
+/** Notes dont toutes les propriétés sont dépliées, le temps de la session. */
+export const propsOuvertes = signal<ReadonlySet<string>>(new Set());
 function Proprietes({ n }: { n: NoteLue }) {
   const autre = useSignal(false);
+  // Une case vidée reste sous les yeux : elle ne rejoint les vides repliés qu'à la prochaine ouverture.
+  const vues = useRef(new Set<string>());
   const l = champsDe(n.texte).filter((c) => !CACHEES.includes(c.cle));
   const modele = estModele(n.chemin);
   if (modele || !n.chemin.includes('/')) return null;
   const type = valeur(n, 'type');
-  const ajouter = (cle: string) => void apres(n.chemin).then(() => changerPropriete(n.chemin, cle, '')).then(() => setTimeout(() => document.querySelector<HTMLElement>(`[data-prop="${CSS.escape(cle)}"] :is(input, select)`)?.focus())).catch(direErreur);
+  l.forEach((c) => c.valeur && vues.current.add(c.cle));
+  const depliees = propsOuvertes.value.has(n.chemin);
+  const basculer = () => {
+    const m = new Set(propsOuvertes.value);
+    if (!m.delete(n.chemin)) m.add(n.chemin);
+    propsOuvertes.value = m;
+  };
+  const montrees = depliees ? l : petit.value ? [] : l.filter((c) => vues.current.has(c.cle));
+  const vides = l.filter((c) => !vues.current.has(c.cle)).length;
+  const resume = l.filter((c) => c.valeur).slice(0, 4).map((c) => (DATES.test(c.valeur) ? dateLisible(c.valeur) : genreChamp(c) === 'choix' ? nomValeur(c.valeur) : c.lien ? nomDeChemin(viser(c.valeur) ?? c.valeur) : c.valeur));
+  const ajouter = (cle: string) => {
+    vues.current.add(cle);
+    if (petit.value && !depliees) basculer();
+    void apres(n.chemin).then(() => changerPropriete(n.chemin, cle, '')).then(() => setTimeout(() => document.querySelector<HTMLElement>(`[data-prop="${CSS.escape(cle)}"] :is(input, select)`)?.focus())).catch(direErreur);
+  };
   // D'abord ce que prévoit le modèle de ce type de note, puis les propriétés courantes.
   const duModele = type ? modeles.value.filter((m) => m.type === type).flatMap((m) => champsDe(m.texte).map((c) => c.cle)) : [];
   const proposees = [...new Set([...duModele, 'client', 'projet', 'date', 'echeance', 'source', 'responsable', 'tags'])].filter((k) => !CACHEES.includes(k) && !l.some((c) => c.cle === k));
@@ -160,7 +182,8 @@ function Proprietes({ n }: { n: NoteLue }) {
   ]);
   return (
     <div class={`props${l.length ? '' : ' sans'}`}>
-      {l.map((c) => (
+      {petit.value && l.length > 0 && <button type="button" class="resume" aria-expanded={depliees} onClick={basculer}>{depliees || !resume.length ? <span class="att">{depliees ? 'Propriétés' : 'Propriétés vides'}</span> : <span class="sr">Propriétés : </span>}{!depliees && resume.map((x, i) => <span class="puce fixe" key={i}>{x}</span>)}<Icone nom="chevron-down" /></button>}
+      {montrees.map((c) => (
         <div class="prop" key={c.cle} data-prop={c.cle}>
           <span><Icone nom={ICONES[genreChamp(c)]!} />{nomChamp(c.cle)}</span>
           <div class="valeur"><ChampPropriete n={n} cle={c.cle} />
@@ -168,7 +191,9 @@ function Proprietes({ n }: { n: NoteLue }) {
             {/^https?:\/\//.test(c.valeur) && <Bic nom="Ouvrir la page" icone="external-link" faire={() => pf.ouvrirLien(c.valeur)} />}</div>
         </div>
       ))}
-      <button type="button" class="el ajout" aria-haspopup="menu" onClick={menu}><Icone nom="plus" /><span>{l.length ? 'Ajouter une propriété' : 'Ajouter des propriétés'}</span></button>
+      {(!petit.value || depliees || !l.length) && <div class="rang pied-props">
+        {!petit.value && vides > 0 && <button type="button" class="el ajout" aria-expanded={depliees} onClick={basculer}><Icone nom="chevron-down" /><span>{depliees ? 'Masquer les vides' : vides > 1 ? `${vides} propriétés vides` : '1 propriété vide'}</span></button>}
+        <button type="button" class="el ajout" aria-haspopup="menu" onClick={menu}><Icone nom="plus" /><span>{l.length ? 'Ajouter une propriété' : 'Ajouter des propriétés'}</span></button></div>}
       {autre.value && (
         <Dialogue titre="Nouvelle propriété" fermer={() => (autre.value = false)}>
           <form class="pile espace" onSubmit={(e) => {
@@ -188,6 +213,31 @@ function Proprietes({ n }: { n: NoteLue }) {
   );
 }
 export const ICONE_TYPE: Record<string, NomIcone> = { projet: 'layout-grid', client: 'user', cr: 'message-square', ressource: 'book-open' };
+
+// ---------- Notes liées ----------
+function Groupe({ titre, l, n }: { titre: string; l: NoteLue[]; n: NoteLue }) {
+  const [vues, suite] = useMorceaux(l, 20, titre);
+  const nom = nomNote(n);
+  const neuf = () => proposerNouvelle({ type: modeleDe('projet')?.nom ?? '', dossier: dossierPour('projet'), intitule: nouveauType('projet'), props: { ...(modeleDe('projet') ? {} : { type: 'projet' }), client: `[[${viser(nomDe(n.chemin)) === n.chemin ? nomDe(n.chemin) : n.chemin.replace(/\.md$/i, '')}]]` } });
+  const court = (x: NoteLue) => { const t = nomNote(x); return t.endsWith(` - ${nom}`) ? t.slice(0, -nom.length - 3) : t; };
+  return (
+    <section class="liees" aria-label={titre}>
+      <div class="rang entre"><h2>{titre} {l.length > 0 && <span class="att">{l.length}</span>}</h2>{titre === titreLiees('projet') && valeur(n, 'type') === 'client' && <button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" onClick={neuf}><Icone nom="plus" />{nouveauType('projet')}</button>}</div>
+      {l.length ? <ul>{vues.map((x) => {
+        const etat = valeur(x, 'statut_projet') || valeur(x, 'statut_client');
+        const jour = valeur(x, 'echeance') || valeur(x, 'date');
+        return <li class="ligne" key={x.chemin}><div><LienNote chemin={x.chemin} nom={court(x)} /></div>{etat && <span class="puce fixe">{nomValeur(etat)}</span>}<span class={`att jr${valeur(x, 'type') === 'projet' && jour && jour < jourLocal() && etat !== 'done' ? ' retard' : ''}`}>{DATES.test(jour) ? dateLisible(jour) : valeur(x, 'type') === 'projet' ? 'Sans échéance' : ''}</span></li>;
+      })}</ul> : <p class="att">Aucun projet pour ce client.</p>}
+      {suite}
+    </section>
+  );
+}
+function Liees({ n }: { n: NoteLue }) {
+  const l = useMemo(() => liees(n.chemin), [notes.value, n.chemin]);
+  const projets = titreLiees('projet');
+  const tout = valeur(n, 'type') === 'client' && !l.some(([t]) => t === projets) ? [[projets, []] as [string, NoteLue[]], ...l] : l;
+  return <>{tout.map(([t, x]) => <Groupe key={t} titre={t} l={x} n={n} />)}</>;
+}
 
 // ---------- Marge ----------
 /** Phrase qui cite la note, sans ses marques, avec le nom cité mis en valeur. */
@@ -243,6 +293,8 @@ function actions(e: MouseEvent, n: NoteLue): void {
     ] },
     { titre: 'Note', l: [
       ...(petit.value ? [{ nom: favoris.value.includes(c) ? 'Retirer des favoris' : 'Ajouter aux favoris', icone: 'star', faire: () => basculerFavori(c) } as const] : []),
+      { nom: 'Versions', icone: 'history', faire: () => void apres(c).then(() => ouvrirVersions(c)) },
+      { nom: 'Garder cette version', icone: 'bookmark', faire: () => void garderVersion(c).catch(direErreur) },
       ...(libre ? [{ nom: 'Déplacer', icone: 'folder-input', faire: () => menuDossiers(b, n) } as const] : []),
       ...(libre && !archivee ? [{ nom: `Archiver dans ${nomDe(archives.value)}`, icone: 'archive', faire: () => void rangerDans(c, archives.value) } as const] : []),
       { nom: 'Mettre à la corbeille', icone: 'trash-2', faire: () => void jeter(c) },
@@ -263,6 +315,7 @@ function Feuille({ n, second }: { n: NoteLue; second?: boolean }) {
         {!petit.value && <Bic nom={favori ? 'Retirer des favoris' : 'Ajouter aux favoris'} icone="star" plein={favori} actif={favori} faire={() => basculerFavori(n.chemin)} />}
         {second ? <Bic nom="Fermer ce volet" icone="x" faire={() => void (cote.value = null)} /> : !petit.value && (
           <>
+            <Bic nom="Versions de la note" icone="history" faire={() => void apres(n.chemin).then(() => ouvrirVersions(n.chemin))} />
             <Bic nom="Ouvrir une note à côté" icone="columns-2" faire={choisirCote} />
             <Bic nom="Plan et liens" icone="panel-right" actif={reglages.value.panneau && !cote.value} faire={() => (regler({ panneau: cote.value ? true : !reglages.value.panneau }), void (cote.value = null))} classe="pour-panneau" />
           </>
@@ -275,6 +328,7 @@ function Feuille({ n, second }: { n: NoteLue; second?: boolean }) {
         {travail.value && <p class="att" role="status">{travail.value} : en cours…</p>}
         <Proprietes n={n} />
         <Suspense fallback={<p class="texte-attente">{lisible(n.corps).slice(0, 400)}</p>}><Editeur key={n.chemin} chemin={n.chemin} /></Suspense>
+        <Liees n={n} />
         {petit.value && <aside class="marge" aria-label="Plan et liens"><Marge n={n} /></aside>}
       </div>
     </T>

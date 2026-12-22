@@ -27,7 +27,7 @@ pub fn installe() -> bool {
 
 /// Numéro de la version plus récente, s'il y en a une.
 pub async fn chercher(app: &AppHandle) -> Result<Option<String>, String> {
-    if !installe() {
+    if !installe() && crate::portable::donnees().is_none() {
         return Err("Cette copie de Cortex n'est pas installée : elle ne se met pas à jour.".into());
     }
     let u = app.updater_builder().timeout(Duration::from_secs(20)).build().map_err(|e| e.to_string())?;
@@ -44,6 +44,9 @@ pub async fn chercher(app: &AppHandle) -> Result<Option<String>, String> {
 
 /// Télécharge la version trouvée ; le greffon en vérifie la signature.
 pub async fn telecharger(app: &AppHandle) -> Result<(), String> {
+    if !installe() {
+        return Err("La version portable se remplace à la main.".into());
+    }
     let etat = app.state::<MiseAJour>();
     let maj = match &*etat.garde() {
         None => return Err("Aucune nouvelle version à télécharger.".into()),

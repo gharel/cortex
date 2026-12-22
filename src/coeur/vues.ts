@@ -10,15 +10,21 @@ export interface Vue {
   /** Propriété des colonnes du kanban, et date du calendrier. */
   statut: string;
   jour: string;
+  /** Créée ou réglée dans Cortex : visible même sans note. */
+  perso?: boolean;
 }
+/** Une vue dans `.cortex/vues.json` : créée ici, ou retirée si elle est fournie. */
+export type VueGardee = Omit<Vue, 'perso'> & { retiree?: boolean };
 export interface Choix {
   affichage: Affichage;
   statut: string;
   client: string;
   tri: string;
   sens: 1 | -1;
+  /** Montrer aussi les tâches datées dans le calendrier. */
+  taches: boolean;
 }
-export const CHOIX_VUE: Choix = { affichage: 'tableau', statut: '', client: '', tri: 'jour', sens: 1 };
+export const CHOIX_VUE: Choix = { affichage: 'tableau', statut: '', client: '', tri: 'jour', sens: 1, taches: false };
 export const VUES: Vue[] = [
   { id: 'projets', nom: 'Projets', type: 'projet', colonnes: ['statut_projet', 'client', 'echeance', 'livrables'], statut: 'statut_projet', jour: 'echeance' },
   { id: 'clients', nom: 'Clients', type: 'client', colonnes: ['statut_client', 'parent', 'secteur', 'dernier_echange', 'prochaine_action', 'responsable'], statut: 'statut_client', jour: 'prochaine_action' },
@@ -53,11 +59,26 @@ export function vuesDe(bases: { nom: string; texte: string }[]): Vue[] {
   return r;
 }
 
+/** Vues à montrer : celles réglées dans Cortex remplacent les autres, ou les retirent. */
+export function composerVues(fournies: Vue[], gardees: VueGardee[]): Vue[] {
+  const r = fournies.flatMap((v) => {
+    const g = gardees.find((x) => x.id === v.id);
+    return g ? (g.retiree ? [] : [{ ...g, perso: true }]) : [v];
+  });
+  return [...r, ...gardees.filter((g) => !g.retiree && !fournies.some((v) => v.id === g.id)).map((g) => ({ ...g, perso: true }))].map(({ retiree: _, ...v }: Vue & { retiree?: boolean }) => v);
+}
+const PLURIELS: Record<string, string> = { projet: 'Projets', client: 'Clients', cr: 'Comptes rendus', ressource: 'Ressources', process: 'Procédures', journal: 'Journal', note: 'Notes' };
+export const plurielType = (type: string): string => PLURIELS[type] ?? type.charAt(0).toUpperCase() + type.slice(1).replace(/[_-]+/g, ' ');
+const LIEES: Record<string, string> = { projet: 'Projets liés', client: 'Clients liés', cr: 'Comptes rendus liés', ressource: 'Ressources liées' };
+export const titreLiees = (type: string): string => LIEES[type] ?? 'Autres notes liées';
+const NOUVEAU: Record<string, string> = { projet: 'Nouveau projet', client: 'Nouveau client', cr: 'Nouveau compte rendu', ressource: 'Nouvelle ressource' };
+export const nouveauType = (type: string): string => NOUVEAU[type] ?? 'Nouvelle note';
+
 export const valeur = (n: Pick<Note, 'proprietes'>, cle: string): string => n.proprietes.find(([k]) => k === cle)?.[1] ?? '';
 /** Notes d'une vue, filtrées puis triées ; une valeur vide passe toujours en dernier. */
 export function trier<T extends Note>(notes: Iterable<T>, v: Vue, c: Choix, nom: (n: T) => string): T[] {
-  const cle = c.tri === 'jour' ? v.jour : c.tri;
-  const lire = (n: T) => (c.tri === 'nom' ? nom(n) : valeur(n, cle));
+  const cle = c.tri === 'jour' ? v.jour || 'nom' : c.tri;
+  const lire = (n: T) => (cle === 'nom' ? nom(n) : valeur(n, cle));
   return [...notes]
     .filter((n) => valeur(n, 'type') === v.type && (!c.statut || valeur(n, v.statut) === c.statut) && (!c.client || valeur(n, 'client') === c.client))
     .sort((a, b) => {

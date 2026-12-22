@@ -74,6 +74,8 @@ async function cleLocale(): Promise<CryptoKey> {
   });
 }
 
+const depotRegle = async () => depotGitHub(reglages.value.depot, await web.secret('github'), reglages.value.branche || 'main');
+
 export const web: Plateforme = {
   genre: 'web',
   ouvert: async () => 'Cet appareil',
@@ -95,11 +97,12 @@ export const web: Plateforme = {
   viderCorbeille: async () => void (await bd.fichiers.where('chemin').startsWith('.trash/').delete()),
   synchroReglee: async () => Boolean(reglages.value.depot && (await web.secret('github'))),
   async synchroniser(appareil) {
-    const { depot, branche } = reglages.value;
-    const passe = async () => synchroniser(localWeb, depotGitHub(depot, await web.secret('github'), branche || 'main'), appareil);
+    const passe = async () => synchroniser(localWeb, await depotRegle(), appareil);
     // Un seul onglet synchronise à la fois.
     return navigator.locks ? navigator.locks.request('cortex-synchro', passe) : passe();
   },
+  histoire: async (chemin, suite) => ((await web.synchroReglee()) ? (await depotRegle()).histoire(chemin, suite) : null),
+  lirePasse: async (commit, chemin) => (await depotRegle()).lirePasse(commit, chemin),
   async secret(nom) {
     const s = (await bd.divers.get(`secret:${nom}`))?.valeur as string | undefined;
     if (!s) return '';

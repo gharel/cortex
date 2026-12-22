@@ -40,15 +40,24 @@ Windows applique les mêmes règles avec la commande `git` (`src-tauri/src/synch
 - Son, dessin (`.svg`) et photo : fichiers à côté de la note, intégrés par `![[fichier]]`. Les photos sont réduites à 2 000 px et perdent leur position GPS.
 - Tâche : `- [ ] Titre [due:: 2026-12-18] [repeat:: every week]`, format Dataview lu par Tasks. Les symboles 📅 et 🔁 sont lus aussi.
 - Heure de rappel, propre à Cortex : `[rappel:: 2026-12-18T08:00]`.
-- `.cortex/` : propositions de l’assistant, demandes du téléphone au PC, automatisations, favoris.
+- `.cortex/` : propositions de l’assistant, demandes du téléphone au PC, automatisations, favoris, vues, versions nommées, dossiers vides voulus, notes de l’exemple.
 
 ## Éditeur, propriétés et vues
 
 - Le fichier reste la seule source. L’éditeur (`src/ui/ecriture.ts`) habille le texte Markdown sans le réécrire : la ligne du curseur montre ses marques, les autres leur rendu. Une modification ne touche que les lignes visées.
 - L’en-tête et le titre sont tenus à part du corps (`separer`, `src/coeur/md.ts`) et montrés comme un formulaire. `src/coeur/proprietes.ts` change une propriété sans toucher aux autres lignes, commentaires compris.
-- Une vue réunit les notes d’un même `type`. Ses filtres et son tri sont gardés dans les réglages de l’appareil, pas dans le coffre.
+- Une vue réunit les notes d’un même `type`. Les vues créées, réglées ou retirées sont dans `.cortex/vues.json`, communes aux appareils. Leurs filtres et leur tri sont gardés dans les réglages de l’appareil, pas dans le coffre.
 - Les dossiers des captures, des archives, des notes du jour et des modèles sont reconnus à leur nom, et réglables. Les modèles acceptent `{{title}}`, `{{date}}` et `{{time}}`.
+- La frappe est copiée aussitôt dans le navigateur (`src/brouillons.ts`) : fermer avant l’enregistrement ne perd rien, elle est reprise à l’ouverture, fusionnée si la note a changé.
+- Les longues listes et le graphe s’affichent par morceaux : un coffre de 2 000 notes reste fluide.
 - Une note supprimée va dans `.trash`, comme dans Obsidian, sur l’appareil où elle a été supprimée. Une note déplacée n’y laisse pas de copie.
+
+## Versions des notes
+
+- Avec la synchro, les versions viennent du dépôt : les commits rapprochés d’un même appareil n’en font qu’une. L’historique suit une note renommée. Sur le web, il est lu par l’API GitHub à la demande ; sur Windows, par `git log`.
+- Sans synchro, ou avant l’envoi, chaque période d’écriture est gardée 90 jours dans l’appareil (IndexedDB). Une période se ferme après 15 minutes d’arrêt ou deux heures d’écriture.
+- Une version nommée est un fichier de `.cortex/versions/`, avec son texte : elle ne s’efface pas et suit la synchro.
+- Restaurer ou reprendre un passage écrit une nouvelle version de la note : l’état d’avant reste dans la liste. Le nom de la note, lui, ne change pas.
 
 ## Assistant
 
@@ -64,6 +73,10 @@ Au lancement puis toutes les six heures, l’application lit `latest.json` dans 
 
 La clé privée n’est que dans les secrets GitHub du dépôt et dans une sauvegarde hors du dépôt. Si elle est perdue, chaque poste devra réinstaller Cortex à la main une fois.
 
+## Version portable
+
+Le même programme, publié sous un nom qui contient « portable » (`src-tauri/src/portable.rs`). Il range ses réglages et les données de sa fenêtre dans `Cortex-donnees`, à côté de lui, et note un dossier de notes voisin sans la lettre du lecteur. Il porte un identifiant distinct de la copie installée. Il cherche les nouvelles versions mais ouvre la page de téléchargement au lieu d’installer. Seules traces sur le PC : les clés d’IA dans le gestionnaire d’identification, et une entrée de registre sans laquelle Windows n’affiche pas les rappels.
+
 ## Limites
 
 1. **Modèle local depuis un téléphone** : une page HTTPS ne peut pas appeler le PC. La demande passe par la synchro et attend que l’application Windows soit ouverte.
@@ -71,4 +84,4 @@ La clé privée n’est que dans les secrets GitHub du dépôt et dans une sauve
 3. **Rappels, application fermée** : il faut le [relais](RELAIS.md). Sur Windows, Cortex reste près de l’horloge quand on ferme sa fenêtre.
 4. **Médias** : git garde tout. Au-delà de quelques centaines de mégaoctets de sons et de photos, la synchro ralentit.
 5. **Renommer** en changeant seulement la casse n’est pas possible sous Windows.
-6. **Installateur non signé** par un certificat Windows : un avertissement peut s’afficher à la première installation.
+6. **Programmes non signés** par un certificat Windows : un avertissement peut s’afficher au premier lancement.

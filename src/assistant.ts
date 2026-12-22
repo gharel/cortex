@@ -13,6 +13,7 @@ import { cheminDuJour, dater, modeles } from './coffre.ts';
 import { actives, aTrier, boite, chercher, creerNote, deplacer, dire, direErreur, dossiers, ecrireJson, ecrireNote, estModele, fichiers, journal, lireJson, notes, supprimer, surDeplacement, viser, viserMedia } from './etat.ts';
 import { pf } from './plateforme/index.ts';
 import { reglages } from './reglages.ts';
+import { prendre } from './versions.ts';
 
 export const moteurDe = (id: IdMoteur): Moteur => {
   const m = MOTEURS.find((x) => x.id === id)!;
@@ -122,8 +123,8 @@ export async function chargerPropositions(): Promise<void> {
   propositions.value = r.sort((a, b) => b.creee.localeCompare(a.creee));
 }
 
-/** Fiches que des éléments à trier pourraient compléter : celles qu'ils citent, puis celles qui leur ressemblent. */
-function fichesProches(chemins: string[]): string[] {
+/** Notes que des éléments à trier pourraient compléter : celles qu'ils citent, puis celles qui leur ressemblent. */
+function notesProches(chemins: string[]): string[] {
   const r = new Set<string>();
   for (const c of chemins) {
     const n = notes.value.get(c);
@@ -156,7 +157,7 @@ function preparer(action: Action, chemins: string[], consigne: string): { extrai
   if (action === 'ranger') {
     const l = chemins.length ? chemins : aTrier.value.map((n) => n.chemin);
     const m = modeles.value.map((x) => `<modele nom="${x.nom}">\n${x.texte}\n</modele>`).join('\n');
-    return l.length ? { extraits: [...l, ...fichesProches(l)], consigne: `${base}\n\nÉléments à trier :\n${l.join('\n')}\n\nLes autres notes fournies sont des fiches à compléter s’il y a lieu.\n\nModèles, à remplir pour une fiche neuve :\n${m}` } : null;
+    return l.length ? { extraits: [...l, ...notesProches(l)], consigne: `${base}\n\nÉléments à trier :\n${l.join('\n')}\n\nLes autres notes fournies sont à compléter s’il y a lieu.\n\nModèles, à remplir pour une note neuve :\n${m}` } : null;
   }
   if (action === 'journal') {
     const jour = cheminDuJour();
@@ -191,7 +192,7 @@ async function proposer(action: Action, chemins: string[], consigne: string, id:
   const tries = action === 'ranger' ? new Set(p.operations.map((o) => o.chemin).filter((c) => dossierDe(c) === boite.value)).size : 0;
   const n: Proposition = {
     id: neuf(), creee: new Date().toISOString(), moteur: nomModele(m.modele) || m.nom, action, ...p,
-    titre: tries ? `Traiter ${tries > 1 ? `${tries} éléments` : 'un élément'} de ${nomDe(boite.value)}` : `${ACTIONS[action].titre}${chemins.length === 1 ? ` : ${nomDe(chemins[0]!)}` : ''}`,
+    titre: tries ? `Ranger ${tries > 1 ? `${tries} notes` : 'une note'} à trier` : `${ACTIONS[action].titre}${chemins.length === 1 ? ` : ${nomDe(chemins[0]!)}` : ''}`,
   };
   await ecrireJson(fichierProposition(n.id), n);
   await chargerPropositions();
@@ -235,7 +236,7 @@ async function noterAuJournal(p: Proposition, chemins: Map<string, string>): Pro
   const mots = { creer: 'Créée', modifier: 'Complétée', deplacer: 'Rangée', retirer: '' };
   const l = p.operations.filter((o) => o.type !== 'retirer').map((o) => `- ${mots[o.type]} : [[${nomDe(chemins.get(o.chemin) ?? o.chemin)}]]`);
   const nl = finDeLigne(n.texte);
-  await ecrireNote(n.chemin, `${n.texte.trimEnd()}${nl}${nl}## [${jourLocal()}] ingest | ${p.titre.replace(/^Traiter (.)/, (_, c: string) => c.toUpperCase())}${nl}${nl}${l.join(nl)}${nl}`, n.texte);
+  await ecrireNote(n.chemin, `${n.texte.trimEnd()}${nl}${nl}## [${jourLocal()}] ingest | ${p.titre.replace(/^(?:Traiter|Ranger) (.)/, (_, c: string) => c.toUpperCase())}${nl}${nl}${l.join(nl)}${nl}`, n.texte);
 }
 export async function accepter(p: Proposition): Promise<void> {
   // Tout est vérifié avant la première écriture.
@@ -247,6 +248,7 @@ export async function accepter(p: Proposition): Promise<void> {
     if (o.type === 'retirer' && actuel !== o.avant) throw new ErreurIA(`« ${nomDe(o.chemin)} » a changé depuis la proposition : refais la demande.`);
     return '';
   });
+  for (const o of p.operations) if (o.type === 'modifier') await prendre(o.chemin);
   const deplacees = new Map<string, string>();
   const ordre = p.operations.map((o, i) => [i, o] as const).sort(([, a], [, b]) => Number(a.type === 'retirer') - Number(b.type === 'retirer'));
   for (const [i, o] of ordre) {
@@ -341,7 +343,7 @@ export const planifiees = signal<Planifiee[]>([]);
 /** Proposées tant qu'elles n'ont pas été réglées ; elles ne font rien avant d'être activées. */
 export const suggerees = computed((): Planifiee[] => {
   const s = (id: Action, nom: string, jours: number[], heure: string): Planifiee => ({ id, nom, action: id, consigne: '', moteur: reglages.value.moteur, jours, heure, active: false });
-  return [s('ranger', `Traiter ${nomDe(boite.value)}`, [], '18:00'), s('journal', 'Écrire le journal du jour', [], '19:00'), s('controle', 'Contrôler le coffre', [5], '17:00')].filter((x) => !planifiees.value.some((p) => p.action === x.action));
+  return [s('ranger', ACTIONS.ranger.titre, [], '18:00'), s('journal', ACTIONS.journal.titre, [], '19:00'), s('controle', ACTIONS.controle.titre, [5], '17:00')].filter((x) => !planifiees.value.some((p) => p.action === x.action));
 });
 const PLAN = `${DOSSIER}/planifie.json`;
 export const chargerPlan = async (): Promise<void> => {

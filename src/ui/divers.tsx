@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import { dossierDe, estNote, fichierDe, nomDe } from '../coeur/chemins.ts';
 import { jourLocal } from '../coeur/taches.ts';
-import { jetees, relireCorbeille, vues } from '../coffre.ts';
+import { jetees, relireCorbeille } from '../coffre.ts';
 import { dire, direErreur, restaurer } from '../etat.ts';
 import { pf } from '../plateforme/index.ts';
 import { aller, Dialogue, Icone, leJour, lisibleChemin, ouvrirNote, type NomIcone } from './commun.tsx';
@@ -42,7 +42,6 @@ export function MenuTelephone() {
       <h1>Menu</h1>
       <div class="arbre-tel"><nav class="nav" aria-label="Autres écrans">
         {el('Graphe', 'graphe', 'waypoints')}
-        {vues.value.map((v) => el(v.nom, `vue/${encodeURIComponent(v.id)}`, v.type === 'client' ? 'user' : 'table'))}
         {el('Corbeille', 'corbeille', 'trash-2', jetees.value.length)}
         {el('Réglages', 'reglages', 'settings')}
         <BoutonTheme ligne />

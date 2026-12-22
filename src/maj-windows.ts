@@ -8,6 +8,10 @@ import { captureEnCours } from './ui/capture.tsx';
 
 export const majWindows = signal<{ etat: EtatMaj; version?: string }>({ etat: 'repos' });
 
+/** Vrai pour le programme sans installation : on ouvre la page de téléchargement au lieu d'installer. */
+export const portable = signal(false);
+export const PAGE_VERSION = 'https://github.com/gharel/cortex/releases/latest';
+
 /** Sans demande de l'utilisateur, un échec reste muet : la recherche suivante réessaiera. */
 export async function chercherMajWindows(manuelle = false): Promise<void> {
   const avant = majWindows.value;
@@ -16,7 +20,7 @@ export async function chercherMajWindows(manuelle = false): Promise<void> {
   try {
     const version = await pf.maj.chercher();
     if (!version) return void (majWindows.value = { etat: manuelle ? 'a-jour' : 'repos' });
-    if (avant.etat !== 'prete' || avant.version !== version) {
+    if (!portable.value && (avant.etat !== 'prete' || avant.version !== version)) {
       majWindows.value = { etat: 'telechargement', version };
       await pf.maj.telecharger();
     }
@@ -27,6 +31,7 @@ export async function chercherMajWindows(manuelle = false): Promise<void> {
 }
 
 export async function installerMajWindows(): Promise<void> {
+  if (portable.value) return pf.ouvrirLien(PAGE_VERSION);
   if (captureEnCours()) return dire('Une capture n’est pas enregistrée : termine-la, puis redémarre.');
   avis.value = null;
   for (const f of avantSynchro) await f();

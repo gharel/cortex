@@ -4,18 +4,23 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { dossierDe, joindre, nomDe, nomFichier } from '../coeur/chemins.ts';
 import { nomValeur } from '../coeur/proprietes.ts';
 import { valeur } from '../coeur/vues.ts';
-import { creerDepuis, dossierPour, favoris, modeleDe, modeles, nomDeChemin, nomNote, vues, type Modele } from '../coffre.ts';
+import { creerDepuis, dossierPour, favoris, modeleDe, modeles, nomDeChemin, nomNote, vuesVisibles, type Modele } from '../coffre.ts';
 import { boite, direErreur, dire, dossierModeles, dossiers, DOSSIERS_NEUFS, estModele, lisible, notes, recentes, viserMedia, type NoteLue } from '../etat.ts';
 import { aller, Bic, dateLisible, Dialogue, Icone, lisibleChemin, Media, ouvrirNote, petit, route, suivre, touche, type NomIcone } from './commun.tsx';
 import { aEcrire } from './edition.ts';
-import { ICONE_TYPE, Volets } from './note.tsx';
-import { ouvrirPalette } from './palette.tsx';
+import { ICONE_TYPE, propsOuvertes, Volets } from './note.tsx';
+import { useMorceaux } from './morceaux.tsx';
+import { reglerVue } from './vues.tsx';
 
 // ---------- Nouvelle note ----------
 interface Neuve {
   titre: string;
   dossier: string;
   type: string;
+  /** Titre de la boîte quand le modèle est déjà choisi par l'endroit d'où l'on vient. */
+  intitule?: string;
+  /** Propriétés remplies d'avance. */
+  props?: Record<string, string>;
 }
 /** Boîte « Nouvelle note », ou null si elle est fermée. */
 const neuve = signal<Neuve | null>(null);
@@ -24,10 +29,12 @@ export function proposerNouvelle(x: Partial<Neuve> = {}): void {
   const ici = chemin && notes.value.has(chemin) && !estModele(chemin) ? dossierDe(chemin) : '';
   neuve.value = { titre: '', type: '', dossier: x.type ? dossierPour(x.type) : ici || boite.value, ...x };
 }
-export async function creerEtOuvrir(titre: string, dossier: string, m: Modele | null = null): Promise<void> {
+export async function creerEtOuvrir(titre: string, dossier: string, m: Modele | null = null, props: Record<string, string> = {}): Promise<void> {
   try {
-    const c = await creerDepuis(m, titre, dossier);
+    const c = await creerDepuis(m, titre, dossier, props);
     aEcrire.value = c;
+    // Née d'un modèle, elle montre d'emblée ce qu'il reste à remplir ; sur téléphone, le texte garde la place.
+    if (m && !petit.value) propsOuvertes.value = new Set([...propsOuvertes.value, c]);
     ouvrirNote(c);
   } catch (e) {
     direErreur(e);
@@ -39,19 +46,19 @@ function Boite({ x }: { x: Neuve }) {
   const choix = [...new Set([v.dossier, ...(dossiers.value.length > 1 ? [] : DOSSIERS_NEUFS), ...dossiers.value, ''])];
   const icone = (m: Modele): NomIcone => ICONE_TYPE[m.type] ?? 'file-text';
   return (
-    <Dialogue titre="Nouvelle note" fermer={fermer}>
+    <Dialogue titre={v.intitule ?? 'Nouvelle note'} fermer={fermer}>
       <form class="pile espace" onSubmit={(e) => {
         e.preventDefault();
         if (!nomFichier(v.titre)) return dire('Donne un nom à la note.', { erreur: true });
         fermer();
-        void creerEtOuvrir(v.titre, v.dossier, modeles.value.find((m) => m.nom === v.type) ?? modeleDe(v.type) ?? null);
+        void creerEtOuvrir(v.titre, v.dossier, modeles.value.find((m) => m.nom === v.type) ?? modeleDe(v.type) ?? null, v.props);
       }}>
         <label class="ui-field"><span class="ui-label">Titre</span><input class="ui-input" autofocus value={v.titre} onInput={(e) => poser({ ...v, titre: e.currentTarget.value })} /></label>
-        <div class="ui-field"><span class="ui-label" id="l-modele">Modèle{dossierModeles.value && `, lu dans ${lisibleChemin(dossierModeles.value)}`}</span>
+        {!v.intitule && <div class="ui-field"><span class="ui-label" id="l-modele">Modèle{dossierModeles.value && `, lu dans ${lisibleChemin(dossierModeles.value)}`}</span>
           <div class="modeles" role="group" aria-labelledby="l-modele">
             <button type="button" aria-pressed={!v.type} onClick={() => poser({ ...v, type: '' })}><Icone nom="file-text" />Vide</button>
             {modeles.value.map((m) => <button type="button" key={m.nom} aria-pressed={v.type === m.nom || (Boolean(m.type) && v.type === m.type)} onClick={() => poser({ ...v, type: m.nom, dossier: m.type ? dossierPour(m.type) : v.dossier })}><Icone nom={icone(m)} />{m.nom}</button>)}
-          </div></div>
+          </div></div>}
         <label class="ui-field"><span class="ui-label">Dossier</span><select class="ui-select" value={v.dossier} onChange={(e) => poser({ ...v, dossier: e.currentTarget.value })}>{choix.map((d) => <option key={d} value={d}>{lisibleChemin(d) || 'Racine du coffre'}</option>)}</select></label>
         <div class="rang"><button class="ui-btn">Créer</button><button type="button" class="ui-btn ui-btn--outline" onClick={fermer}>Annuler</button></div>
       </form>
@@ -85,7 +92,7 @@ function ranger(l: Iterable<NoteLue>, vides: string[]): Noeud {
   return racine;
 }
 const parNom = (a: string, b: string) => a.localeCompare(b, 'fr', { numeric: true });
-/** Dossiers ouverts ou fermés à la main ; les autres suivent la taille de l'ensemble. */
+/** Dossiers ouverts à la main, ou parce qu'ils contiennent la note affichée. Les autres restent repliés. */
 const plis = signal<Map<string, boolean>>(new Map());
 export function deplier(dossier: string): void {
   const m = new Map(plis.value);
@@ -101,13 +108,23 @@ function LigneNote({ chemin, p = 0, icone }: { chemin: string; p?: number; icone
     </button>
   );
 }
+function Feuilles({ d, p }: { d: Noeud; p: number }) {
+  const l = useMemo(() => [...d.notes].sort((a, b) => parNom(nomDe(a.chemin), nomDe(b.chemin))), [d]);
+  // La note ouverte est toujours là, même loin dans un grand dossier.
+  const i = l.findIndex((n) => n.chemin === route.value.chemin);
+  const [vues, suite] = useMorceaux(l, Math.max(60, i + 20), d.chemin);
+  return <>{vues.map((n) => <LigneNote key={n.chemin} chemin={n.chemin} p={p} />)}{suite}</>;
+}
 export function Arbre() {
   const { chemin, ecran, mode } = route.value;
   const racine = useMemo(() => ranger(notes.value.values(), notes.value.size ? dossiers.value : []), [notes.value, dossiers.value]);
-  const tout = notes.value.size <= 60;
-  useEffect(() => void (chemin && deplier(dossierDe(chemin))), [chemin]);
+  useEffect(() => {
+    if (!chemin) return;
+    deplier(dossierDe(chemin));
+    if (!petit.value) requestAnimationFrame(() => document.querySelector('.defile [aria-label=Dossiers] [aria-current=page]')?.scrollIntoView({ block: 'nearest' }));
+  }, [chemin]);
   const dossier = (d: Noeud, p: number) => {
-    const ouvert = plis.value.get(d.chemin) ?? (tout && p < 1 && d.total <= 60);
+    const ouvert = plis.value.get(d.chemin) ?? false;
     return (
       <div key={d.chemin} class="branche">
         <button type="button" class="el" aria-expanded={ouvert} style={{ paddingLeft: `${10 + p * 14}px` }} onClick={() => void (plis.value = new Map(plis.value).set(d.chemin, !ouvert))}>
@@ -117,7 +134,7 @@ export function Arbre() {
       </div>
     );
   };
-  const feuilles = (d: Noeud, p: number) => [...d.notes].sort((a, b) => parNom(nomDe(a.chemin), nomDe(b.chemin))).map((n) => <LigneNote key={n.chemin} chemin={n.chemin} p={p} />);
+  const feuilles = (d: Noeud, p: number) => <Feuilles key={`${d.chemin}/`} d={d} p={p} />;
   const etiquettes = useMemo(() => {
     const m = new Map<string, number>();
     for (const n of notes.value.values()) if (!estModele(n.chemin)) for (const t of new Set(n.etiquettes)) m.set(t, (m.get(t) ?? 0) + 1);
@@ -127,7 +144,7 @@ export function Arbre() {
   return (
     <>
       {f.length > 0 && <nav class="nav" aria-label="Favoris"><h2>Favoris</h2>{f.map((c) => <LigneNote key={c} chemin={c} icone="star" />)}</nav>}
-      <nav class="nav" aria-label="Vues"><h2>Vues</h2>{vues.value.map((v) => <button type="button" class="el" key={v.id} onClick={() => aller(`vue/${encodeURIComponent(v.id)}`)} {...actuelle(ecran === 'vue' && mode === v.id)}><Icone nom="table" /><span>{v.nom}</span></button>)}</nav>
+      <nav class="nav" aria-label="Vues"><h2>Vues<Bic nom="Nouvelle vue" icone="plus" faire={() => reglerVue()} /></h2>{vuesVisibles.value.map((v) => <button type="button" class="el" key={v.id} onClick={() => aller(`vue/${encodeURIComponent(v.id)}`)} {...actuelle(ecran === 'vue' && mode === v.id)}><Icone nom="table" /><span>{v.nom}</span></button>)}</nav>
       <nav class="nav" aria-label="Dossiers"><h2>Dossiers{!petit.value && <Bic nom={`Nouvelle note (${touche('N')})`} icone="plus" faire={() => proposerNouvelle()} />}</h2>
         {[...racine.enfants.values()].sort((a, b) => parNom(a.nom, b.nom)).map((d) => dossier(d, 0))}{feuilles(racine, 0)}
         {!notes.value.size && <p class="att creux">Aucune note pour l’instant.</p>}</nav>
@@ -162,7 +179,7 @@ export function Notes() {
     return (
       <div class="scene"><section class="ecran">
         {tete}
-        <button type="button" class="chercher" onClick={() => ouvrirPalette()}><Icone nom="search" />Chercher une note</button>
+        {recentes.value.length > 0 && <div class="pile"><h2>Reprendre</h2><div class="reprendre">{recentes.value.map((n) => <CarteNote key={n.chemin} n={n} />)}</div></div>}
         <div class="arbre-tel"><Arbre /></div>
       </section></div>
     );
@@ -177,11 +194,12 @@ export function Notes() {
 }
 export function Etiquette({ nom }: { nom: string }) {
   const l = [...notes.value.values()].filter((n) => !estModele(n.chemin) && n.etiquettes.includes(nom)).sort((a, b) => parNom(nomNote(a), nomNote(b)));
+  const [vus, suite] = useMorceaux(l, 24, nom);
   return (
     <div class="scene"><section class="ecran">
       <Retour />
       <div><h1>#{nom}</h1><p class="att">{l.length > 1 ? `${l.length} notes` : l.length ? '1 note' : 'Aucune note'}</p></div>
-      <div class="galerie">{l.map((n) => <CarteNote key={n.chemin} n={n} />)}</div>
+      <div class="galerie">{vus.map((n) => <CarteNote key={n.chemin} n={n} />)}</div>{suite}
     </section></div>
   );
 }

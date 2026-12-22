@@ -3,9 +3,9 @@ import { computed, effect, signal } from '@preact/signals';
 import { dossierDe, fichierDe, joindre, nomDe, nomFichier } from './coeur/chemins.ts';
 import { finDeLigne } from './coeur/md.ts';
 import { formater, JOURNAL_FOURNI, MODELES_FOURNIS, remplir } from './coeur/modeles.ts';
-import { champsDe, ordreChoix, poser, valeursAnnoncees } from './coeur/proprietes.ts';
+import { champsDe, DISCRETES, ordreChoix, poser, valeursAnnoncees } from './coeur/proprietes.ts';
 import { insererTache, jourLocal } from './coeur/taches.ts';
-import { valeur, VUES, vuesDe, type Vue } from './coeur/vues.ts';
+import { composerVues, titreLiees, valeur, VUES, vuesDe, type Vue, type VueGardee } from './coeur/vues.ts';
 import {
   actives, boite, creerNote, dire, direErreur, dossierModeles, dossiers, ecrireJson, ecrireNote, estModele, fichiers, journal, lireJson, notes, pret, surDeplacement, viser, type NoteLue,
 } from './etat.ts';
@@ -41,7 +41,7 @@ export const modeles = computed((): Modele[] => {
   const l = tousModeles.value.filter((m) => !periodique(m));
   const r = l.length ? l : Object.entries(MODELES_FOURNIS).map(([nom, texte]) => ({ nom, texte, type: champsDe(texte)[0]!.valeur }));
   const ordre = ['projet', 'client', 'cr', 'ressource'];
-  const rang = (m: Modele) => (ordre.indexOf(m.type) + 5) % 5 || 9;
+  const rang = (m: Modele) => ordre.indexOf(m.type) >>> 0;
   return r.sort((a, b) => rang(a) - rang(b) || a.nom.localeCompare(b.nom, 'fr'));
 });
 export const modeleDe = (type: string): Modele | undefined => modeles.value.find((m) => m.type === type);
@@ -77,20 +77,22 @@ export const dossierPour = (type: string): string => {
   return boite.value;
 };
 
-/** Crée une note, vide ou depuis un modèle, à la place que lui donne le coffre. */
-export async function creerDepuis(m: Modele | null, titre: string, dossier: string): Promise<string> {
+/** Crée une note, vide ou depuis un modèle, à la place que lui donne le coffre. `props` : propriétés déjà connues. */
+export async function creerDepuis(m: Modele | null, titre: string, dossier: string, props: Record<string, string> = {}): Promise<string> {
   let t = titre.trim();
   if (m?.type === 'cr' && !/^\d{4}-\d\d-\d\d/.test(t)) t = `${jourLocal()} CR ${t}`.trim();
   const nom = nomFichier(t) || (m ? m.nom : 'Sans titre');
-  if (!m) return creerNote(dossier, nom, `# ${t || nom}\n\n`);
+  const completer = (x: string) => Object.entries(props).reduce((y, [k, v]) => poser(y, k, v), x);
+  if (!m) return creerNote(dossier, nom, completer(`# ${t || nom}\n\n`));
   let texte = remplir(m.texte, t || nom, new Date());
   const champs = champsDe(texte);
-  // « Objet - Client » : le client est rempli s'il a déjà sa fiche.
+  // « Objet - Client » : le client est rempli s'il a déjà sa note.
   const client = / - ([^-]+?)(?: - |$)/.exec(nom)?.[1] ?? /\bCR (.+?) - /.exec(nom)?.[1];
-  const fiche = client && actives.value.find((n) => valeur(n, 'type') === 'client' && cle(nomDe(n.chemin)) === cle(client));
-  if (fiche && champs.some((c) => c.cle === 'client' && !c.valeur)) texte = poser(texte, 'client', `[[${nomDe(fiche.chemin)}]]`);
+  const noteClient = client && actives.value.find((n) => valeur(n, 'type') === 'client' && cle(nomDe(n.chemin)) === cle(client));
+  if (noteClient && champs.some((c) => c.cle === 'client' && !c.valeur)) texte = poser(texte, 'client', `[[${nomDe(noteClient.chemin)}]]`);
   if (champs.some((c) => c.cle === 'created' && !c.valeur)) texte = poser(texte, 'created', jourLocal());
-  // Une fiche client a son propre dossier, du même nom.
+  texte = completer(texte);
+  // Un client a son propre dossier, du même nom.
   return creerNote(m.type === 'client' && nomDe(dossier) !== nom ? joindre(dossier, nom) : dossier, nom, texte);
 }
 
@@ -134,7 +136,49 @@ export async function ajouterLigne(chemin: string, ligne: string): Promise<void>
 }
 
 // ---------- Vues ----------
-export const vues = signal<Vue[]>(VUES);
+const GARDEES = '.cortex/vues.json';
+const fournies = signal<Vue[]>(VUES);
+const gardees = signal<VueGardee[]>([]);
+export const vues = computed(() => composerVues(fournies.value, gardees.value));
+/** Vues utiles : celles qui ont des notes à montrer, et celles réglées dans Cortex. */
+export const vuesVisibles = computed(() => {
+  const types = new Set(actives.value.map((n) => valeur(n, 'type')));
+  return vues.value.filter((v) => v.perso || types.has(v.type));
+});
+let marqueGardees: string | undefined;
+effect(() => {
+  const m = fichiers.value.get(GARDEES);
+  if (m === marqueGardees) return;
+  marqueGardees = m;
+  void lireJson<VueGardee[]>(GARDEES).then((l) => void (gardees.value = Array.isArray(l) ? l.filter((v) => typeof v?.id === 'string' && typeof v.type === 'string' && typeof v.nom === 'string' && Array.isArray(v.colonnes)) : []));
+});
+const poserGardees = (l: VueGardee[]): Promise<void> => {
+  gardees.value = l;
+  return ecrireJson(GARDEES, l);
+};
+export const garderVue = (v: VueGardee): Promise<void> => poserGardees(gardees.value.some((x) => x.id === v.id) ? gardees.value.map((x) => (x.id === v.id ? v : x)) : [...gardees.value, v]);
+/** Retire une vue ; les notes ne changent pas. Rend de quoi la remettre. */
+export async function retirerVue(v: Vue): Promise<() => Promise<void>> {
+  const avant = gardees.value;
+  const autres = avant.filter((x) => x.id !== v.id);
+  await poserGardees(fournies.value.some((x) => x.id === v.id) ? [...autres, { ...v, retiree: true }] : autres);
+  return () => poserGardees(avant);
+}
+/** Types de notes du coffre, du plus courant au plus rare. */
+export const typesPresents = computed((): [string, number][] => {
+  const m = new Map<string, number>();
+  for (const n of actives.value) {
+    const t = valeur(n, 'type');
+    if (t) m.set(t, (m.get(t) ?? 0) + 1);
+  }
+  return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'fr'));
+});
+/** Propriétés que portent les notes d'un type, ou que prévoit son modèle. */
+export const colonnesDe = (type: string): string[] => {
+  const r = new Set(tousModeles.value.filter((m) => m.type === type).flatMap((m) => champsDe(m.texte).map((c) => c.cle)));
+  for (const n of actives.value) if (valeur(n, 'type') === type) n.proprietes.forEach(([k]) => r.add(k));
+  return [...r].filter((k) => !DISCRETES.includes(k) && !['transcription', 'page', 'aliases', 'title', 'tags'].includes(k));
+};
 let marquesBases = '';
 effect(() => {
   const l = [...fichiers.value].filter(([c]) => c.endsWith('.base'));
@@ -144,7 +188,7 @@ effect(() => {
   void Promise.all(l.map(async ([c]) => {
     const o = await pf.lire(c);
     return { nom: fichierDe(c).replace(/\.base$/, ''), texte: (o && versTexte(o)) || '' };
-  })).then((b) => void (vues.value = vuesDe(b)), () => {});
+  })).then((b) => void (fournies.value = vuesDe(b)), () => {});
 });
 
 // ---------- Corbeille ----------
@@ -208,10 +252,35 @@ surDeplacement.add((de, vers) => {
 });
 
 // ---------- Liens ----------
-/** Notes qui citent `c`, avec la phrase où elles le font. */
+const RATTACHE = ['client', 'projet', 'parent'];
+const rattachee = (n: NoteLue, c: string) => n.chemin !== c && n.proprietes.some(([k, v]) => RATTACHE.includes(k) && v && viser(v) === c);
+/** Notes rattachées à `c` par une propriété, rangées sous leur titre ; les projets d'abord. */
+export function liees(c: string): [string, NoteLue[]][] {
+  const m = new Map<string, NoteLue[]>();
+  for (const n of actives.value) {
+    if (!rattachee(n, c)) continue;
+    const t = titreLiees(valeur(n, 'type'));
+    m.set(t, [...(m.get(t) ?? []), n]);
+  }
+  const jour = (n: NoteLue) => valeur(n, 'echeance') || valeur(n, 'date') || '9';
+  const rang = (t: string) => ['Projets liés', 'Clients liés', 'Comptes rendus liés', 'Ressources liées'].indexOf(t) >>> 0;
+  return [...m].sort(([a], [b]) => rang(a) - rang(b)).map(([t, l]) => [t, l.sort((a, b) => jour(a).localeCompare(jour(b)))]);
+}
+/** Noms des notes d'un type, pour les listes à choisir. */
+const nomsParType = computed(() => {
+  const m = new Map<string, string[]>();
+  for (const n of actives.value) {
+    const t = valeur(n, 'type');
+    if (t) m.set(t, [...(m.get(t) ?? []), n.chemin]);
+  }
+  for (const l of m.values()) l.sort((a, b) => nomDe(a).localeCompare(nomDe(b), 'fr'));
+  return m;
+});
+export const notesDuType = (t: string | undefined): string[] => nomsParType.value.get(t ?? '') ?? [];
+/** Notes qui citent `c` dans leur texte, avec la phrase où elles le font. Celles qui lui sont rattachées sont montrées à part. */
 export function citations(c: string): { n: NoteLue; extrait: string }[] {
   return actives.value.flatMap((n) => {
-    if (n.chemin === c || !n.liens.some((l) => viser(l) === c)) return [];
+    if (n.chemin === c || !n.liens.some((l) => viser(l) === c) || rattachee(n, c)) return [];
     const l = n.corps.split('\n').find((x) => [...x.matchAll(/\[\[([^\]|#\n]+)/g)].some((m) => viser(m[1]!.trim()) === c));
     return [{ n, extrait: l ?? '' }];
   });

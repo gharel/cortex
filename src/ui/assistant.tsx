@@ -6,7 +6,7 @@ import { dossierDe, nomDe } from '../coeur/chemins.ts';
 import { jourLocal } from '../coeur/taches.ts';
 import { valeur } from '../coeur/vues.ts';
 import { nomNote } from '../coffre.ts';
-import { aTrier, boite, dire, direErreur, notes, recentes } from '../etat.ts';
+import { aTrier, dire, direErreur, notes, recentes } from '../etat.ts';
 import { pf } from '../plateforme/index.ts';
 import { regler, reglages } from '../reglages.ts';
 import { aller, Dialogue, heureLisible, Icone, leJour, LienNote, lisibleChemin, petit } from './commun.tsx';
@@ -80,6 +80,7 @@ const quandPropose = (iso: string) => { const d = new Date(iso); return `${leJou
 // ---------- Automatisations ----------
 const JOURS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
 const quand = (p: Planifiee) => `${p.jours.length ? p.jours.map((j) => JOURS[j]!.toLowerCase()).join(', ') : 'chaque jour'} à ${p.heure.replace(':', ' h ').replace(/^0/, '').replace(/ 00$/, '')}`;
+const QUOI: Partial<Record<Action, string>> = { ranger: 'Propose un dossier et des propriétés pour chacune.', journal: 'Ajoute ce qui a changé à la note du jour.', controle: 'Liste les liens cassés, les échéances dépassées et les propriétés manquantes.' };
 const NEUVE: Planifiee = { id: '', nom: '', action: 'ranger', consigne: '', moteur: 'claude', jours: [], heure: '18:00', active: true };
 
 function Planifier({ p, fermer }: { p: Planifiee; fermer: () => void }) {
@@ -96,7 +97,7 @@ function Planifier({ p, fermer }: { p: Planifiee; fermer: () => void }) {
         const n = { ...v, id: v.id || crypto.randomUUID(), nom: v.nom.trim() || ACTIONS[v.action].titre };
         garder(p.id ? planifiees.value.map((x) => (x.id === p.id ? n : x)) : [...planifiees.value, n]);
       }}>
-        <label class="ui-field"><span class="ui-label">Action</span><select class="ui-select" value={v.action} onChange={(e) => poser({ ...v, action: e.currentTarget.value as Action })}><option value="ranger">Traiter {nomDe(boite.value)}</option><option value="journal">Écrire le journal du jour</option><option value="controle">Contrôler le coffre</option><option value="bilan">Bilan de la semaine</option><option value="consigne">Autre consigne</option></select></label>
+        <label class="ui-field"><span class="ui-label">Action</span><select class="ui-select" value={v.action} onChange={(e) => poser({ ...v, action: e.currentTarget.value as Action })}>{(['ranger', 'journal', 'controle', 'bilan'] as const).map((a) => <option key={a} value={a}>{ACTIONS[a].titre}</option>)}<option value="consigne">Autre consigne</option></select></label>
         {v.action === 'consigne' && <label class="ui-field"><span class="ui-label">Consigne</span><textarea class="ui-textarea" rows={3} value={v.consigne} onInput={(e) => poser({ ...v, consigne: e.currentTarget.value })} /></label>}
         <label class="ui-field"><span class="ui-label">Nom</span><input class="ui-input" placeholder={ACTIONS[v.action].titre} value={v.nom} onInput={(e) => poser({ ...v, nom: e.currentTarget.value })} /></label>
         <fieldset><legend class="ui-label">Jours (aucun coché : tous)</legend><div class="jours">{[1, 2, 3, 4, 5, 6, 0].map((j) => <label key={j}><input type="checkbox" checked={v.jours.includes(j)} onChange={(e) => poser({ ...v, jours: e.currentTarget.checked ? [...v.jours, j].sort() : v.jours.filter((x) => x !== j) })} />{JOURS[j]}</label>)}</div></fieldset>
@@ -122,13 +123,14 @@ export function Assistant() {
   // Questions tirées des notes récentes : elles ont une réponse dans le coffre.
   const sujets = recentes.value.filter((n) => ['projet', 'client'].includes(valeur(n, 'type'))).slice(0, 2).map((n) => (valeur(n, 'type') === 'projet' ? `Où en est « ${nomNote(n)} » ?` : `Quels sont les derniers échanges avec « ${nomNote(n)} » ?`));
   const nb = aTrier.value.length;
+  const reglerIa = () => (sessionStorage.setItem('cortex:ia', moteur.id), aller('reglages/ia'));
   const valider = (
     <>
       {propositions.value.map((p) => <UneProposition key={p.id} p={p} />)}
       {!propositions.value.length && (
         <div class="ui-card"><h2>À valider</h2>
           <p class="att" role="status">{travail.value ? `${travail.value} : en cours…` : 'Rien en attente. L’assistant ne change jamais une note sans ton accord.'}</p>
-          {nb > 0 && <div><button type="button" class="ui-btn ui-btn--outline" disabled={Boolean(travail.value) || Boolean(absent)} onClick={() => void lancer('ranger', aTrier.value.map((n) => n.chemin))}><Icone nom="sparkles" />Traiter {nb > 1 ? `${nb} éléments` : 'un élément'} de {nomDe(boite.value)}</button></div>}
+          {nb > 0 && <div><button type="button" class="ui-btn ui-btn--outline" disabled={Boolean(travail.value) || Boolean(absent)} onClick={() => void lancer('ranger', aTrier.value.map((n) => n.chemin))}><Icone nom="sparkles" />{nb > 1 ? `Ranger les ${nb} notes à trier` : 'Ranger la note à trier'}</button></div>}
         </div>
       )}
     </>
@@ -150,7 +152,7 @@ export function Assistant() {
       {absent ? (
         <div class="manque pile">
           <p>{absent === 'cle' ? `Pour répondre, ${moteur.nom} a besoin d’une clé d’accès. Tu peux aussi choisir une autre IA en haut de l’écran.` : `Il reste à choisir un modèle pour ${moteur.nom}.`}</p>
-          <div><button type="button" class="ui-btn" onClick={() => (sessionStorage.setItem('cortex:ia', moteur.id), aller('reglages/ia'))}><Icone nom="key-round" />{absent === 'cle' ? 'Ajouter une clé' : 'Choisir un modèle'}</button></div>
+          <div><button type="button" class="ui-btn" onClick={reglerIa}><Icone nom="key-round" />{absent === 'cle' ? 'Ajouter une clé' : 'Choisir un modèle'}</button></div>
         </div>
       ) : (
         <form class="saisie" onSubmit={(e) => (e.preventDefault(), demander(question))}>
@@ -163,12 +165,19 @@ export function Assistant() {
     const deja = planifiees.value.some((x) => x.id === p.id);
     void poserPlan(deja ? planifiees.value.map((x) => (x.id === p.id ? { ...x, active } : x)) : [...planifiees.value, { ...p, id: crypto.randomUUID(), active }]).catch(direErreur);
   };
-  const automatisations = (
+  // Sans IA réglée, une liste d'automatisations promettrait ce qui ne peut pas marcher.
+  const automatisations = absent && !planifiees.value.length ? (
+    <div class="ui-card"><h2>Automatisations</h2>
+      <p>L’assistant peut ranger tes notes à trier, résumer ta journée et relever les oublis, sans que tu aies à y penser.</p>
+      <p class="att">Il lui faut une IA.</p>
+      <div><button type="button" class="ui-btn ui-btn--outline" onClick={reglerIa}><Icone nom="key-round" />Régler une IA</button></div>
+    </div>
+  ) : (
     <div class="ui-card">
       <div class="rang entre"><h2>Automatisations</h2><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onClick={() => poserPlanOuvert({ ...NEUVE, action: 'consigne', moteur: reglages.value.moteur })}><Icone nom="plus" />Ajouter</button></div>
       <ul>
         {[...planifiees.value, ...suggerees.value].map((p) => (
-          <li class="ligne" key={p.id}><div><button type="button" class="lien" onClick={() => poserPlanOuvert(planifiees.value.includes(p) ? p : { ...p, id: '', active: true })}>{p.nom}</button><p class="att phrase">{quand(p)}, {moteurDe(p.moteur).nom}</p></div>
+          <li class="ligne" key={p.id}><div><button type="button" class="lien" onClick={() => poserPlanOuvert(planifiees.value.includes(p) ? p : { ...p, id: '', active: true })}>{p.nom}</button><p class="att"><span class="phrase">{quand(p)}</span>, avec {moteurDe(p.moteur).nom}.{QUOI[p.action] && ` ${QUOI[p.action]}`}</p></div>
             <input class="ui-switch" type="checkbox" role="switch" checked={p.active} aria-label={p.nom} onChange={(e) => activer(p, e.currentTarget.checked)} /></li>
         ))}
       </ul>

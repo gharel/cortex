@@ -4,10 +4,12 @@ import './styles/cortex.css';
 import { effect } from '@preact/signals';
 import { render } from 'preact';
 import { chargerPlan, chargerPropositions, executerPlan, lireCles, traiterDemandes } from './assistant.ts';
+import { demarrerBrouillons } from './brouillons.ts';
 import { completerLiens } from './capture.ts';
 import { demarrer, direErreur, fichiers, pret } from './etat.ts';
+import { lireExemple } from './exemple.ts';
 import { abonnerMaj, appliquerMaj, demarrerMaj, etatMaj } from './maj.ts';
-import { demarrerMajWindows } from './maj-windows.ts';
+import { demarrerMajWindows, portable } from './maj-windows.ts';
 import { pf } from './plateforme/index.ts';
 import { demarrerRappels } from './rappels.ts';
 import { transcrireEnAttente } from './transcription.ts';
@@ -16,6 +18,7 @@ import { App } from './ui/App.tsx';
 render(<App />, document.getElementById('app')!);
 
 demarrerRappels();
+demarrerBrouillons();
 lireCles().catch(direErreur);
 demarrer().catch(direErreur);
 
@@ -25,6 +28,7 @@ effect(() => {
   setTimeout(() => {
     void chargerPropositions().catch(direErreur);
     void chargerPlan().catch(direErreur);
+    void lireExemple().catch(direErreur);
     void traiterDemandes().catch(direErreur);
     void transcrireEnAttente().catch(direErreur);
     void completerLiens().catch(direErreur);
@@ -35,7 +39,10 @@ setInterval(() => {
   void executerPlan().catch(direErreur);
 }, 60_000);
 
-if (pf.genre === 'windows' && import.meta.env.PROD) demarrerMajWindows();
+if (pf.maj) void pf.maj.portable().then((p) => {
+  portable.value = p;
+  if (import.meta.env.PROD) demarrerMajWindows();
+}, direErreur);
 // Sur le web, la nouvelle version s'applique quand l'application passe en arrière-plan, jamais pendant l'usage.
 if (pf.genre === 'web' && import.meta.env.PROD) {
   abonnerMaj(() => {

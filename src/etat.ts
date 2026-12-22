@@ -1,9 +1,9 @@
 // État de l'application : notes en mémoire, écritures protégées, synchro.
-import { computed, signal } from '@preact/signals';
+import { computed, effect, signal } from '@preact/signals';
 import MiniSearch from 'minisearch';
 import { cheminConflit, cheminLibre, dossierDe, estNote, ignore, joindre, nomDe, nomFichier } from './coeur/chemins.ts';
 import { fusionner } from './coeur/fusion.ts';
-import { analyser, resoudre, type Note, type Tache } from './coeur/md.ts';
+import { analyser, indexer, type Note, type Tache } from './coeur/md.ts';
 import { empreinte, versOctets, versTexte } from './coeur/octets.ts';
 import { dossiersCites } from './coeur/modeles.ts';
 import { cocher, jourLocal, modifierTache, type Saisie } from './coeur/taches.ts';
@@ -111,7 +111,8 @@ export function trouver(q: string, max: number): { total: number; liste: Trouvee
 
 // ---------- Dérivés ----------
 export const chemins = computed(() => [...notes.value.keys()]);
-export const viser = (cible: string): string | undefined => resoudre(cible, chemins.value);
+const resolution = computed(() => indexer(chemins.value));
+export const viser = (cible: string): string | undefined => resolution.value(cible);
 export const viserMedia = (cible: string): string | undefined => {
   const n = cible.normalize('NFC').toLowerCase();
   return [...fichiers.value.keys()].find((c) => c.normalize('NFC').toLowerCase() === n || c.normalize('NFC').toLowerCase().endsWith(`/${n}`));
@@ -120,15 +121,26 @@ export const liens = computed(() => {
   const r: [string, string][] = [];
   for (const n of notes.value.values())
     for (const l of estModele(n.chemin) ? [] : n.liens) {
-      const c = resoudre(l, chemins.value);
+      const c = viser(l);
       if (c && c !== n.chemin) r.push([n.chemin, c]);
     }
   return r;
+});
+/** Dossiers voulus même vides, choisis au premier lancement et partagés entre appareils. */
+export const DOSSIERS_VOULUS = '.cortex/dossiers.json';
+const dossiersVoulus = signal<string[]>([]);
+let marqueVoulus: string | undefined;
+effect(() => {
+  const m = fichiers.value.get(DOSSIERS_VOULUS);
+  if (m === marqueVoulus) return;
+  marqueVoulus = m;
+  void lireJson<string[]>(DOSSIERS_VOULUS).then((l) => void (dossiersVoulus.value = Array.isArray(l) ? l.filter((x) => typeof x === 'string' && x && !x.startsWith('.')) : []));
 });
 export const dossiers = computed(() => {
   const r = new Set<string>();
   for (const c of fichiers.value.keys()) if (!c.startsWith('.')) for (let d = dossierDe(c); d; d = dossierDe(d)) r.add(d);
   // Git ne garde pas les dossiers vides : ceux que citent les consignes du coffre restent proposés.
+  for (const c of dossiersVoulus.value) for (let d = c; d; d = dossierDe(d)) r.add(d);
   for (const c of dossiersCites(notes.value.get('AGENTS.md')?.texte ?? '')) for (let d = c; d; d = dossierDe(d)) r.add(d);
   return [...r].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
 });
@@ -208,6 +220,8 @@ const enFile = <T>(f: () => Promise<T>): Promise<T> => {
   file = p;
   return p;
 };
+/** Prévenus de chaque note écrite, avec son texte d'avant (null si elle est neuve) : les versions en partent. */
+export const surEcriture = new Set<(chemin: string, avant: string | null, apres: string) => void>();
 const pris = (c: string) => [...fichiers.value.keys()].some((x) => x.toLowerCase() === c.toLowerCase());
 
 /**
@@ -228,6 +242,7 @@ export const ecrireNote = (chemin: string, texte: string, base: string): Promise
         } else final = f;
       }
       if (actuelle?.texte === final || (await pf.ecrire(chemin, versOctets(final), actuelle?.sha ?? ''))) {
+        if (actuelle?.texte !== final) surEcriture.forEach((f) => f(chemin, actuelle?.texte ?? null, final));
         await relire();
         noterRecente(chemin);
         bientot();
@@ -241,6 +256,7 @@ export const creerNote = (dossier: string, nom: string, texte: string): Promise<
   enFile(async () => {
     const chemin = cheminLibre(joindre(dossier, `${nom}.md`), pris);
     if (!(await pf.ecrire(chemin, versOctets(texte), ''))) throw new Error('Ce fichier existe déjà.');
+    surEcriture.forEach((f) => f(chemin, null, texte));
     await relire();
     noterRecente(chemin);
     bientot();

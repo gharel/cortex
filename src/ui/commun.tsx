@@ -12,8 +12,8 @@ export type NomIcone = keyof typeof ICONES;
 export const Icone = ({ nom }: { nom: NomIcone }) => <svg class="i" viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONES[nom] }} />;
 
 // ---------- Navigation ----------
-export type Ecran = 'jour' | 'notes' | 'capture' | 'assistant' | 'graphe' | 'reglages' | 'vue' | 'etiquette' | 'corbeille' | 'menu';
-const ECRANS: Ecran[] = ['jour', 'notes', 'capture', 'assistant', 'graphe', 'reglages', 'vue', 'etiquette', 'corbeille', 'menu'];
+export type Ecran = 'bienvenue' | 'synchro' | 'versions' | 'jour' | 'notes' | 'capture' | 'assistant' | 'graphe' | 'reglages' | 'vue' | 'etiquette' | 'corbeille' | 'menu';
+const ECRANS: Ecran[] = ['bienvenue', 'synchro', 'jour', 'notes', 'capture', 'assistant', 'graphe', 'reglages', 'vue', 'etiquette', 'corbeille', 'menu'];
 const decoder = (t: string): string => {
   try {
     return decodeURIComponent(t);
@@ -21,9 +21,11 @@ const decoder = (t: string): string => {
     return '';
   }
 };
-function lireRoute(): { ecran: Ecran; chemin?: string; mode?: string } {
+function lireRoute(): { ecran: Ecran; chemin?: string; mode?: string; version?: string } {
   const [tete = '', ...reste] = location.hash.slice(1).split('/');
   const suite = decoder(reste.join('/'));
+  // Versions d'une note : #versions/<note>, puis /<version> quand l'une est choisie.
+  if (tete === 'versions' && reste[0]) return { ecran: 'versions', chemin: decoder(reste[0]), ...(reste[1] && { version: decoder(reste[1]) }) };
   if (tete === 'note') return { ecran: 'notes', ...(suite && { chemin: suite }) };
   return { ecran: ECRANS.includes(tete as Ecran) ? (tete as Ecran) : 'jour', ...(suite && { mode: suite }) };
 }
@@ -48,6 +50,7 @@ export const replacer = (): void => zone()?.scrollTo(0, route.value.chemin ? 0 :
 export const touche = (c: string): string => `${c === 'N' && pf.genre === 'web' ? 'Alt' : 'Ctrl'} + ${c}`;
 export const aller = (h: string): void => void (location.hash = h);
 export const ouvrirNote = (chemin: string): void => aller(`note/${encodeURIComponent(chemin)}`);
+export const ouvrirVersions = (chemin: string, version = ''): void => aller(`versions/${encodeURIComponent(chemin)}${version && `/${encodeURIComponent(version)}`}`);
 
 /** Ctrl + clic ouvre la note à côté de celle qui est affichée (ordinateur). */
 export const suivre = (e: MouseEvent, chemin: string): void => {

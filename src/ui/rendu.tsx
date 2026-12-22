@@ -82,13 +82,13 @@ md.core.ruler.push('cortex', (s) => {
   });
 });
 
-export function Rendu({ texte, taches, cocher, creer }: { texte: string; taches?: Tache[]; cocher?: (t: Tache, faite: boolean) => void; creer?: (nom: string) => void }) {
+export function Rendu({ texte, taches, cocher, creer, decalage = 0 }: { texte: string; /** Écart des numéros de ligne, quand plusieurs morceaux d'une note sont à l'écran. */ decalage?: number; taches?: Tache[]; cocher?: (t: Tache, faite: boolean) => void; creer?: (nom: string) => void }) {
   const r = useRef<HTMLDivElement>(null);
   // Les liens dépendent aussi des notes et des fichiers présents.
   const html = useMemo(() => {
     const { debut } = enTete(texte);
-    return md.render(texte.replace(/^﻿/, '').split(/\r?\n/).slice(debut).join('\n'), { debut });
-  }, [texte, chemins.value, fichiers.value]);
+    return md.render(texte.replace(/^﻿/, '').split(/\r?\n/).slice(debut).join('\n'), { debut: debut + decalage });
+  }, [texte, decalage, chemins.value, fichiers.value]);
   useLayoutEffect(() => {
     const zone = r.current!;
     zone.innerHTML = html;

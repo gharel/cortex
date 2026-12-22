@@ -158,6 +158,8 @@ test('l’assistant propose sur place, et n’écrit qu’après l’accord', as
   await page.getByRole('button', { name: 'Actions de la note' }).click();
   await page.getByRole('menuitem', { name: 'Résumer la note' }).click();
   await carte.getByRole('button', { name: 'Accepter' }).click();
+  await expect(carte).toHaveCount(0);
+  await expect(page.locator('.cm-content')).toContainText('Un entretien annuel.');
   await expect(page.locator('.enreg')).toHaveText('Enregistré');
   await synchroniser(page);
   expect(g.fichiers()['20 RESOURCES/Huiler.md']).toBe('# Huiler\n\n## Résumé\n\nUn entretien annuel.\n\nUne fois par an.\n');
@@ -172,7 +174,7 @@ test('sur téléphone, la proposition s’affiche en premier et l’onglet la co
   await relier(page, 'iPhone');
   await poserCle(page, 'Claude');
   await page.evaluate(() => (location.hash = 'assistant'));
-  await page.getByRole('button', { name: 'Traiter un élément de 10 INBOX' }).click();
+  await page.getByRole('button', { name: 'Ranger la note à trier' }).click();
   await expect(page.getByRole('button', { name: 'Accepter' })).toBeInViewport();
   await expect(page.getByRole('navigation', { name: 'Écrans' }).locator('.nb')).toHaveText('1');
   await page.getByRole('button', { name: 'Refuser' }).click();

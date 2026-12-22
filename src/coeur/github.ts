@@ -1,5 +1,6 @@
 import { base64, versTexte } from './octets.ts';
 import type { Depot } from './synchro.ts';
+import type { Passe, Suite } from './versions.ts';
 
 export class ErreurGitHub extends Error {
   readonly statut: number;
@@ -16,7 +17,40 @@ const MESSAGES: Record<number, string> = {
   429: 'GitHub limite les requêtes : nouvel essai plus tard.',
 };
 
-export function depotGitHub(nom: string, jeton: string, branche: string, f: typeof fetch = (...a) => fetch(...a)): Depot {
+export interface DepotGitHub extends Depot {
+  histoire(chemin: string, suite: Suite | null): Promise<{ passes: Passe[]; suite: Suite | null }>;
+  lirePasse(commit: string, chemin: string): Promise<Uint8Array | null>;
+}
+const entetes = (jeton: string, accepte = 'application/vnd.github+json') => ({ Authorization: `Bearer ${jeton}`, Accept: accepte, 'X-GitHub-Api-Version': '2022-11-28' });
+/** Dépôts privés que cette clé ouvre, du plus récent au plus ancien. */
+export async function depotsPrives(jeton: string, f: typeof fetch = (...a) => fetch(...a)): Promise<string[]> {
+  const r = await f('https://api.github.com/user/repos?per_page=100&sort=created', { cache: 'no-store', headers: entetes(jeton) });
+  if (!r.ok) throw new ErreurGitHub(r.status, MESSAGES[r.status] ?? `GitHub répond ${r.status}.`);
+  return ((await r.json()) as { full_name: string; private: boolean }[]).filter((x) => x.private).map((x) => x.full_name);
+}
+/** Rend la branche à utiliser. Un dépôt tout juste créé est vide : il reçoit un premier fichier. */
+export async function preparerDepot(nom: string, jeton: string, f: typeof fetch = (...a) => fetch(...a)): Promise<string> {
+  const base = `https://api.github.com/repos/${nom}`;
+  const lire = async (u: string) => {
+    const r = await f(u, { cache: 'no-store', headers: entetes(jeton) });
+    if (!r.ok) throw new ErreurGitHub(r.status, MESSAGES[r.status] ?? `GitHub répond ${r.status}.`);
+    return r.json() as Promise<{ default_branch: string }>;
+  };
+  const branche = (await lire(base)).default_branch || 'main';
+  try {
+    await lire(`${base}/git/ref/heads/${branche.split('/').map(encodeURIComponent).join('/')}`);
+  } catch (e) {
+    if (!(e instanceof ErreurGitHub) || (e.statut !== 409 && e.statut !== 404)) throw e;
+    const texte = '# Mes notes\n\nNotes synchronisées par Cortex.\n';
+    const r = await f(`${base}/contents/README.md`, { method: 'PUT', body: JSON.stringify({ message: 'Premier fichier', content: base64(new TextEncoder().encode(texte)) }), headers: { ...entetes(jeton), 'Content-Type': 'application/json' } });
+    if (!r.ok) throw new ErreurGitHub(r.status, r.status === 403 ? MESSAGES[403]! : MESSAGES[409]!);
+  }
+  return branche;
+}
+const PAGES = 3;
+const PAR_PAGE = 100;
+
+export function depotGitHub(nom: string, jeton: string, branche: string, f: typeof fetch = (...a) => fetch(...a)): DepotGitHub {
   if (!/^[\w.-]+\/[\w.-]+$/.test(nom)) throw new ErreurGitHub(0, 'Le dépôt s’écrit « compte/nom ».');
   const ref = branche.split('/').map(encodeURIComponent).join('/');
   async function appel(chemin: string, corps?: unknown, method = 'POST', accepte = 'application/vnd.github+json'): Promise<Response> {
@@ -24,9 +58,7 @@ export function depotGitHub(nom: string, jeton: string, branche: string, f: type
       cache: 'no-store',
       ...(corps ? { method, body: JSON.stringify(corps) } : {}),
       headers: {
-        Authorization: `Bearer ${jeton}`,
-        Accept: accepte,
-        'X-GitHub-Api-Version': '2022-11-28',
+        ...entetes(jeton, accepte),
         ...(corps ? { 'Content-Type': 'application/json' } : {}),
       },
     });
@@ -65,6 +97,34 @@ export function depotGitHub(nom: string, jeton: string, branche: string, f: type
         throw e;
       }
       return commit.sha;
+    },
+    async histoire(chemin, suite) {
+      const passes: Passe[] = [];
+      let ici: Suite | null = suite ?? { chemin, depuis: branche, page: 1 };
+      for (let i = 0; ici && i < PAGES; i++) {
+        const s: Suite = ici;
+        const l = await json<{ sha: string; commit: { message: string; committer: { date: string } } }[]>(
+          `/commits?${new URLSearchParams({ sha: s.depuis, path: s.chemin, per_page: String(PAR_PAGE), page: String(s.page) })}`,
+        );
+        passes.push(...l.map((x) => ({ commit: x.sha, quand: Date.parse(x.commit.committer.date), message: x.commit.message, chemin: s.chemin })));
+        ici = null;
+        if (l.length === PAR_PAGE) ici = { ...s, page: s.page + 1 };
+        else if (l.length) {
+          // Le plus ancien commit a pu renommer le fichier : son histoire continue sous l'ancien nom.
+          const { files = [] } = await json<{ files?: { filename: string; status: string; previous_filename?: string }[] }>(`/commits/${l.at(-1)!.sha}`);
+          const avant = files.find((x) => x.filename === s.chemin && x.status === 'renamed')?.previous_filename;
+          if (avant) ici = { chemin: avant, depuis: `${l.at(-1)!.sha}^`, page: 1 };
+        }
+      }
+      return { passes, suite: ici };
+    },
+    async lirePasse(commit, chemin) {
+      try {
+        return new Uint8Array(await (await appel(`/contents/${chemin.split('/').map(encodeURIComponent).join('/')}?ref=${commit}`, undefined, 'GET', 'application/vnd.github.raw+json')).arrayBuffer());
+      } catch (e) {
+        if (e instanceof ErreurGitHub && e.statut === 404) return null;
+        throw e;
+      }
     },
   };
 }

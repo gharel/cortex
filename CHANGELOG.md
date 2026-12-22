@@ -1,5 +1,20 @@
 # Versions
 
+## 1.1.0 (23 décembre 2026)
+
+- **Versions des notes** : chaque note garde ses états passés. Compare-les à aujourd’hui, reprends un seul passage, restaure tout ou donne un nom à une version importante.
+- **Version portable** : sur Windows, un programme à lancer sans installation, qui garde ses réglages à côté de lui.
+- **Rien ne se perd** : les derniers mots tapés sont gardés même si tu fermes aussitôt.
+- **Premier lancement** : exemple à explorer, structure prête, coffre vide ou notes existantes, au choix.
+- **Synchro guidée** : trois étapes, des pages GitHub déjà remplies, et Cortex retrouve le dépôt.
+- **Vues** : crée une vue pour n’importe quel type de note, choisis ses colonnes, retire-la. Le calendrier montre aussi les tâches et les notes sans date.
+- **Clients** : leurs projets et comptes rendus s’affichent sous la note, et « Nouveau projet » remplit le client.
+- **Propriétés** : les vides sont repliées ; sur téléphone, une ligne les résume.
+- **Graphe** : une forme par type de note, une légende qui filtre, un filtre par dossier, des noms lisibles.
+- **Téléphone** : kanban un statut à la fois, notes récentes en haut de l’écran Notes.
+- **Grands coffres** : avec 2 000 notes, une vue s’ouvre en 0,3 seconde au lieu de 1,8.
+- **Assistant** : les automatisations n’apparaissent qu’une fois une IA réglée, avec des noms plus clairs.
+
 ## 1.0.0 (22 décembre 2026)
 
 - **Éditeur** : la mise en forme apparaît pendant la frappe, sans bouton « Modifier ». Tape / pour insérer un bloc, modifie les tableaux case par case, colle ou glisse des images, déplace un bloc par sa poignée.

@@ -6,7 +6,8 @@ import { listerModeles, MOTEURS, nomModele, type IdMoteur, type Moteur } from '.
 import { estNote } from '../coeur/chemins.ts';
 import { archives, boite, creerNote, dire, direErreur, dossierModeles, dossiers, DOSSIERS_NEUFS, fichiers, journal, lancerSynchro, notes, ouvert, relire, synchro } from '../etat.ts';
 import { abonnerMaj, appliquerMaj, etatMaj, majOccupee, rechercherMaj, TEXTES_MAJ } from '../maj.ts';
-import { chercherMajWindows, installerMajWindows, majWindows } from '../maj-windows.ts';
+import { Exemple } from './bienvenue.tsx';
+import { chercherMajWindows, installerMajWindows, majWindows, portable } from '../maj-windows.ts';
 import { pf } from '../plateforme/index.ts';
 import { activerRappels, relier } from '../rappels.ts';
 import { regler, reglages, type Reglages as TReglages } from '../reglages.ts';
@@ -98,16 +99,17 @@ function MiseAJour() {
   const windows = pf.genre === 'windows';
   const etat = windows ? majWindows.value.etat : web;
   const [rechercher, appliquer] = windows ? [() => chercherMajWindows(true), installerMajWindows] : [rechercherMaj, appliquerMaj];
-  return <div class="rang"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" aria-disabled={majOccupee(etat)} onClick={() => void (etat === 'prete' ? appliquer() : rechercher())}>{etat === 'prete' ? (windows ? 'Redémarrer pour mettre à jour' : 'Mettre à jour') : 'Rechercher une mise à jour'}</button><span class="att" role="status">{TEXTES[etat]}</span></div>;
+  return <div class="rang"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" aria-disabled={majOccupee(etat)} onClick={() => void (etat === 'prete' ? appliquer() : rechercher())}>{etat === 'prete' ? (portable.value ? 'Télécharger' : windows ? 'Redémarrer pour mettre à jour' : 'Mettre à jour') : 'Rechercher une mise à jour'}</button><span class="att" role="status">{portable.value && etat === 'prete' ? `Cortex ${majWindows.value.version} est disponible. Remplace ton fichier par le nouveau : tes réglages restent à côté.` : TEXTES[etat]}</span></div>;
 }
 
-const CONSIGNES = '# Consignes de l’assistant\n\n- Réponses courtes, en français.\n- Zéro invention : une information manquante s’écrit « À compléter ».\n- Un élément à trier va dans la fiche qu’il complète ; sinon, il a sa propre note.\n';
+const CONSIGNES = '# Consignes de l’assistant\n\n- Réponses courtes, en français.\n- Zéro invention : une information manquante s’écrit « À compléter ».\n- Un élément à trier va dans la note qu’il complète ; sinon, il a sa propre note.\n';
 function Organisation() {
   const r = reglages.value;
   const choix: ['boite' | 'archives' | 'journal' | 'modeles', string, string][] = [['boite', 'Captures et notes à trier', boite.value], ['archives', 'Archives', archives.value], ['journal', 'Notes du jour', journal.value], ['modeles', 'Modèles', dossierModeles.value]];
   const agents = notes.value.has('AGENTS.md');
   return (
     <div class="ui-card"><div><h2>Coffre</h2><p class="att">Cortex reprend l’organisation de tes notes. Change un dossier s’il s’est trompé.</p></div>
+      <Exemple />
       {choix.map(([k, nom, vu]) => (
         <label class="ui-field" key={k}><span class="ui-label">{nom}</span>
           <select class="ui-select" value={r[k]} onChange={(e) => regler({ [k]: e.currentTarget.value })}><option value="">{r[k] ? 'Reconnaître tout seul' : vu ? `${lisibleChemin(vu)} (reconnu)` : 'Modèles fournis par Cortex'}</option>{[...new Set([...(r[k] ? [r[k]] : []), ...(dossiers.value.length ? dossiers.value : DOSSIERS_NEUFS)])].map((d) => <option key={d} value={d}>{lisibleChemin(d)}</option>)}</select></label>
@@ -121,6 +123,14 @@ function Coffre() {
   const r = reglages.value;
   const s = synchro.value;
   const etat = s.etat === 'ok' ? `Synchronisé à ${heureLisible(s.quand!)}.` : s.etat === 'echec' ? s.message : s.etat === 'cours' ? 'Synchronisation…' : s.etat === 'hors-ligne' ? 'Hors ligne.' : '';
+  // Réglé à la main, au choix ; le dépôt déjà relié reste visible.
+  const [guide] = useState(!r.depot);
+  const champs = (
+    <>
+      <label class="ui-field"><span class="ui-label">Dépôt GitHub privé</span><input class="ui-input" placeholder="compte/depot" autocapitalize="none" autocorrect="off" spellcheck={false} value={r.depot} onChange={(e) => regler({ depot: e.currentTarget.value.trim().replace(/^https:\/\/github\.com\//, '').replace(/(\.git)?\/?$/, '') })} /></label>
+      <Secret nom="github" titre="Clé d’accès GitHub" aide="Elle commence par « github_pat_ » et reste sur cet appareil." change={() => void lancerSynchro()} />
+    </>
+  );
   const medias = [...fichiers.value.keys()].filter((c) => !estNote(c) && !c.startsWith('.')).length;
   return (
     <div class="ui-card"><h2>Notes et synchro</h2>
@@ -132,9 +142,8 @@ function Coffre() {
       ) : (
         <>
           <p class="att">Sur cet appareil, lisibles hors ligne : {notes.value.size} {notes.value.size > 1 ? 'notes' : 'note'}{medias > 0 && `, ${medias} ${medias > 1 ? 'fichiers joints' : 'fichier joint'}`}.</p>
-          {s.etat === 'non' && <ol class="etapes"><li>Sur GitHub, <button type="button" class="lien" onClick={() => pf.ouvrirLien('https://github.com/new')}>crée un dépôt</button> : coche « Private » et « Add a README file ».</li><li><button type="button" class="lien" onClick={() => pf.ouvrirLien('https://github.com/settings/personal-access-tokens/new')}>Crée une clé d’accès</button> : « Only select repositories » avec ce seul dépôt, puis permission « Contents » en « Read and write ».</li><li>Colle les deux ici.</li></ol>}
-          <label class="ui-field"><span class="ui-label">Dépôt GitHub privé</span><input class="ui-input" placeholder="compte/depot" autocapitalize="none" autocorrect="off" spellcheck={false} value={r.depot} onChange={(e) => regler({ depot: e.currentTarget.value.trim().replace(/^https:\/\/github\.com\//, '').replace(/(\.git)?\/?$/, '') })} /></label>
-          <Secret nom="github" titre="Clé d’accès GitHub" aide="Elle commence par « github_pat_ » et reste sur cet appareil." change={() => void lancerSynchro()} />
+          {s.etat === 'non' && <div class="pile"><p>Retrouve tes notes sur tous tes appareils, avec toutes leurs versions, par un dépôt GitHub privé.</p><div><button type="button" class="ui-btn" onClick={() => aller('synchro')}><Icone nom="cloud-check" />Activer la synchro</button></div></div>}
+          {guide ? <details><summary>J’ai déjà un dépôt et une clé</summary><div class="pile espace">{champs}</div></details> : champs}
           {etat && <p class={s.etat === 'echec' ? 'retard' : 'att'} role="status">{etat}</p>}
         </>
       )}

@@ -6,6 +6,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import { useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { aiderSurPlace, iaPrete } from '../assistant.ts';
+import { effacerBrouillon, garderBrouillon } from '../brouillons.ts';
 import { garderImages } from '../capture.ts';
 import { decouper, type GenreBloc } from '../coeur/blocs.ts';
 import { dossierDe, nomDe } from '../coeur/chemins.ts';
@@ -16,6 +17,7 @@ import { cocher, jourLocal } from '../coeur/taches.ts';
 import { cote, creerDepuis, dater, memeNom } from '../coffre.ts';
 import { avantSynchro, boite, chemins, creerNote, dire, direErreur, ecrireNote, estModele, fichiers, notes, viser, viserMedia } from '../etat.ts';
 import { pf } from '../plateforme/index.ts';
+import { prendre } from '../versions.ts';
 import { aller, Bic, Icone, ouvrirMenu, ouvrirNote, petit, type Choisir, type NomIcone } from './commun.tsx';
 import {
   basculer, blocCourant, bouger, BLOCS, changerBloc, ecriture, entourer, lier, placerBloc, poserTexte, proposer, proposition, rafraichir, remplacer, retirerBloc, type Hote,
@@ -54,6 +56,15 @@ export default function Editeur({ chemin }: { chemin: string }) {
     const corps = () => (crlf ? vue.state.sliceDoc().replace(/\n/g, '\r\n') : vue.state.sliceDoc());
     const composer = (c: string) => `${tete}${c && tete && !tete.endsWith('\n') ? nl + nl : ''}${c}`;
     const lire = () => composer(corps());
+    /** Gardé aussitôt : un rechargement dans la demi-seconde ne perd rien. Une très longue note attend la fermeture. */
+    const brouillon = (tout = false) => {
+      if (tout || vue.state.doc.length < 200_000) garderBrouillon(chemin, lire(), base);
+    };
+    const partir = () => {
+      if (lire() === base) return;
+      brouillon(true);
+      void enregistrer();
+    };
     const lignesTete = () => tete.split('\n').length - 1;
 
     /** Montre un texte venu d'ailleurs, sans déplacer le curseur ni l'enregistrer à nouveau. */
@@ -70,7 +81,7 @@ export default function Editeur({ chemin }: { chemin: string }) {
       return (travail = travail.then(async () => {
         const envoye = corps();
         const brut = composer(envoye);
-        if (brut === base) return marquer(chemin, false);
+        if (brut === base) return void (effacerBrouillon(chemin), marquer(chemin, false));
         const t = dater(brut);
         try {
           const ecrit = await ecrireNote(chemin, t, base);
@@ -85,7 +96,10 @@ export default function Editeur({ chemin }: { chemin: string }) {
             if (f !== null) montrer(f);
           }
           if (lire() !== base) bientot(300);
-          else marquer(chemin, false);
+          else {
+            effacerBrouillon(chemin);
+            marquer(chemin, false);
+          }
         } catch (x) {
           direErreur(x);
         }
@@ -139,10 +153,15 @@ export default function Editeur({ chemin }: { chemin: string }) {
       poser({ texte: '', etat: 'cours' });
       vue.contentDOM.blur();
       reponse = (oui) => {
-        const p = vue.state.field(proposition);
         stop.abort();
         reponse = null;
-        if (!p || !oui) return vue.dispatch({ effects: proposer.of(null) });
+        if (!vue.state.field(proposition) || !oui) return vue.dispatch({ effects: proposer.of(null) });
+        // L'état d'avant devient une version, même si la frappe vient de s'arrêter.
+        void enregistrer().then(() => prendre(chemin)).then(appliquer);
+      };
+      const appliquer = () => {
+        const p = ecran.current === vue && vue.state.field(proposition);
+        if (!p) return;
         const auDebut = a === 'resumer';
         const bout = vue.state.doc.lineAt(p.a);
         const changes = auDebut ? { from: 0, insert: `## Résumé\n\n${p.texte}\n\n` }
@@ -216,6 +235,7 @@ export default function Editeur({ chemin }: { chemin: string }) {
           EditorView.updateListener.of((u) => {
             if (u.docChanged) {
               marquer(chemin, true);
+              brouillon();
               bientot(600);
               poignee.value = null;
             }
@@ -234,6 +254,7 @@ export default function Editeur({ chemin }: { chemin: string }) {
     });
     ecran.current = vue;
     avantSynchro.add(enregistrer);
+    addEventListener('pagehide', partir);
     // Le même fichier peut être ouvert deux fois au plus : le dernier éditeur monté répond.
     const moi: Edition = {
       enregistrer,
@@ -255,6 +276,7 @@ export default function Editeur({ chemin }: { chemin: string }) {
     }
     return () => {
       avantSynchro.delete(enregistrer);
+      removeEventListener('pagehide', partir);
       if (editions.get(chemin) === moi) editions.delete(chemin);
       removeEventListener('scroll', defile, true);
       document.body.classList.remove('edition');
@@ -266,7 +288,7 @@ export default function Editeur({ chemin }: { chemin: string }) {
         const t = composer(c);
         if (t === base) return;
         return notes.value.has(chemin) ? ecrireNote(chemin, dater(t), base) : creerNote(dossierDe(chemin), nomDe(chemin), t);
-      }).then(() => marquer(chemin, false)).catch(direErreur);
+      }).then(() => (effacerBrouillon(chemin), marquer(chemin, false))).catch(direErreur);
       vue.destroy();
       ecran.current = null;
     };

@@ -2,10 +2,11 @@
 import { signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { dossierDe } from '../coeur/chemins.ts';
-import { noteDuJour, nomNote, vues } from '../coffre.ts';
+import { noteDuJour, nomNote, vuesVisibles } from '../coffre.ts';
 import { boite, direErreur, lisible, notes, recentes, trouver, viser, type Morceau, type NoteLue } from '../etat.ts';
 import { regler, reglages } from '../reglages.ts';
 import { aller, Icone, lisibleChemin, ouvrirNote, petit, type NomIcone } from './commun.tsx';
+import { reglerVue } from './vues.tsx';
 import { creerEtOuvrir, proposerNouvelle } from './notes.tsx';
 import { changerTheme } from './theme.tsx';
 
@@ -21,11 +22,12 @@ const actions = (): [string, NomIcone, () => void][] => [
   ['Nouvelle note', 'plus', () => proposerNouvelle()],
   ['Ouvrir la note du jour', 'book-open', ouvrirJour],
   ['Dicter une note', 'mic', () => aller('capture/voix')],
-  ...vues.value.map((v): [string, NomIcone, () => void] => [`Voir la vue ${v.nom}`, 'table', () => aller(`vue/${encodeURIComponent(v.id)}`)]),
-  ...vues.value.filter((v) => v.id === 'projets').map((v): [string, NomIcone, () => void] => ['Voir les projets en kanban', 'columns-3', () => {
+  ...vuesVisibles.value.map((v): [string, NomIcone, () => void] => [`Voir la vue ${v.nom}`, 'table', () => aller(`vue/${encodeURIComponent(v.id)}`)]),
+  ...vuesVisibles.value.filter((v) => v.id === 'projets').map((v): [string, NomIcone, () => void] => ['Voir les projets en kanban', 'columns-3', () => {
     regler({ vues: { ...reglages.value.vues, [v.id]: { ...reglages.value.vues[v.id], affichage: 'kanban' } } });
     aller(`vue/${v.id}`);
   }]),
+  ['Créer une vue', 'sliders-horizontal', () => reglerVue()],
   ['Ouvrir le graphe', 'waypoints', () => aller('graphe')],
   ['Changer de thème', 'contrast', changerTheme],
   ['Ouvrir la corbeille', 'trash-2', () => aller('corbeille')],

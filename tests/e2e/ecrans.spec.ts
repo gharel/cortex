@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { COFFRE_BASE, FauxGitHub, relier } from './faux.ts';
 
-const ECRANS = ['jour', 'notes', ...['30 PROJECTS/Terrasse.md', '30 PROJECTS/Atelier photo.md', 'AGENTS.md'].map((c) => `note/${encodeURIComponent(c)}`), 'vue/projets', 'vue/projets#kanban', 'vue/projets#calendrier', 'vue/projets#galerie', 'vue/clients', 'etiquette/maison', 'corbeille', 'menu', 'capture/texte', 'capture/voix', 'capture/dessin', 'capture/photo', 'capture/lien', 'assistant', 'graphe', 'reglages', ...['notes', 'coffre', 'ia', 'dictee', 'rappels', 'raccourcis', 'version'].map((p) => `reglages/${p}`)];
+const ECRANS = ['jour', 'notes', ...['30 PROJECTS/Terrasse.md', '30 PROJECTS/Atelier photo.md', 'AGENTS.md'].map((c) => `note/${encodeURIComponent(c)}`), `versions/${encodeURIComponent('30 PROJECTS/Atelier photo.md')}`, `versions/${encodeURIComponent('30 PROJECTS/Atelier photo.md')}/d-c0`, 'bienvenue', 'synchro', 'synchro/reprendre', 'vue/projets', 'vue/projets#kanban', 'vue/projets#calendrier', 'vue/projets#galerie', 'vue/clients', 'etiquette/maison', 'corbeille', 'menu', 'capture/texte', 'capture/voix', 'capture/dessin', 'capture/photo', 'capture/lien', 'assistant', 'graphe', 'reglages', ...['notes', 'coffre', 'ia', 'dictee', 'rappels', 'raccourcis', 'version'].map((p) => `reglages/${p}`)];
 for (const largeur of [320, 390, 820, 1440])
   for (const theme of ['light', 'dark'] as const)
     test(`écrans ${largeur} px ${theme}`, async ({ browser }) => {

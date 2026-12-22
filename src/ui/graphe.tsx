@@ -1,31 +1,48 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { valeur } from '../coeur/vues.ts';
 import { nomDeChemin } from '../coffre.ts';
-import { chemins, estModele, liens } from '../etat.ts';
+import { chemins, estModele, liens, notes } from '../etat.ts';
 import { Icone, ouvrirNote, petit, suivre } from './commun.tsx';
 
 interface Point {
   x: number;
   y: number;
 }
-/** Placement par forces. Le nombre de passes baisse avec la taille, pour rester sous une seconde. */
+/** Placement par forces. Les grands graphes ne comparent que les points voisins, rangés dans une grille. */
 function placer(n: number, aretes: [number, number][], l: number, h: number): Point[] {
+  const grand = n > 300;
+  const g = grand ? Math.sqrt(n / 60) : 1;
+  const [L, H] = [l * g, h * g];
   const p = Array.from({ length: n }, (_, i) => {
-    const r = Math.sqrt((i + 1) / n) * Math.min(l, h) * 0.45;
-    return { x: l / 2 + Math.cos(i * 2.4) * r, y: h / 2 + Math.sin(i * 2.4) * r };
+    const r = Math.sqrt((i + 1) / n) * Math.min(L, H) * 0.45;
+    return { x: L / 2 + Math.cos(i * 2.4) * r, y: H / 2 + Math.sin(i * 2.4) * r };
   });
-  const passes = Math.max(15, Math.min(400, Math.round(4e7 / (n * n + 1))));
+  const ecarter = (a: Point, b: Point) => {
+    const dx = a.x - b.x;
+    const dy = a.y - b.y;
+    const f = 180 / (dx * dx + dy * dy + 1);
+    a.x += dx * f;
+    a.y += dy * f;
+    b.x -= dx * f;
+    b.y -= dy * f;
+  };
+  const passes = grand ? Math.max(40, Math.round(90_000 / n)) : 400;
+  const PAS = 90;
   for (let k = 0; k < passes; k++) {
-    for (let i = 0; i < n; i++)
-      for (let j = i + 1; j < n; j++) {
-        const [a, b] = [p[i]!, p[j]!];
-        const dx = a.x - b.x;
-        const dy = a.y - b.y;
-        const f = 180 / (dx * dx + dy * dy + 1);
-        a.x += dx * f;
-        a.y += dy * f;
-        b.x -= dx * f;
-        b.y -= dy * f;
-      }
+    if (!grand) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) ecarter(p[i]!, p[j]!);
+    else {
+      const cases = new Map<number, number[]>();
+      const de = (x: number, y: number) => Math.floor(x / PAS) * 100_003 + Math.floor(y / PAS);
+      p.forEach((q, i) => {
+        const c = de(q.x, q.y);
+        if (cases.has(c)) cases.get(c)!.push(i);
+        else cases.set(c, [i]);
+      });
+      p.forEach((q, i) => {
+        const c = de(q.x, q.y);
+        for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) for (const j of cases.get(c + dx * 100_003 + dy) ?? []) if (j > i) ecarter(q, p[j]!);
+      });
+    }
     for (const [i, j] of aretes) {
       const [a, b] = [p[i]!, p[j]!];
       const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
@@ -37,11 +54,36 @@ function placer(n: number, aretes: [number, number][], l: number, h: number): Po
       b.y -= dy;
     }
     for (const q of p) {
-      q.x += (l / 2 - q.x) * 0.006;
-      q.y += (h / 2 - q.y) * 0.006;
+      q.x += (L / 2 - q.x) * 0.006;
+      q.y += (H / 2 - q.y) * 0.006;
     }
   }
   return p;
+}
+
+// ---------- Formes ----------
+type TypeG = 'projet' | 'client' | 'cr' | 'ressource' | 'autre';
+const TYPES: [TypeG, string][] = [['projet', 'Projets'], ['client', 'Clients'], ['cr', 'Comptes rendus'], ['ressource', 'Ressources'], ['autre', 'Autres']];
+const typeDe = (c: string): TypeG => {
+  const n = notes.value.get(c);
+  const t = n && valeur(n, 'type');
+  return TYPES.some(([x]) => x === t) ? (t as TypeG) : 'autre';
+};
+/** Une forme par type de note : on les distingue sans couleur. `u` : unités du dessin par pixel d'écran. */
+function Forme({ type, x, y, r, u = 1 }: { type: TypeG; x: number; y: number; r: number; u?: number }) {
+  const s = { 'stroke-width': 2 * u };
+  if (type === 'projet') return <rect class="point" x={x - r * 0.9} y={y - r * 0.9} width={r * 1.8} height={r * 1.8} rx={r * 0.25} {...s} />;
+  if (type === 'client') return <path class="point" d={`M${x} ${y - r * 1.3}L${x + r * 1.3} ${y}L${x} ${y + r * 1.3}L${x - r * 1.3} ${y}Z`} {...s} />;
+  if (type === 'cr') return <path class="point" d={`M${x} ${y - r * 1.2}L${x + r * 1.2} ${y + r}H${x - r * 1.2}Z`} {...s} />;
+  return <circle class={`point${type === 'ressource' ? ' creux' : ''}`} cx={x} cy={y} r={type === 'ressource' ? r * 0.9 : r} {...s} />;
+}
+/** Nom sur deux lignes au plus, coupé entre deux mots quand c'est possible. */
+export function deuxLignes(t: string, max: number): string[] {
+  if (t.length <= max) return [t];
+  const k = t.lastIndexOf(' ', max);
+  const a = t.slice(0, k > max / 3 ? k : max);
+  const b = t.slice(a.length).trim();
+  return [a, b.length > max ? `${b.slice(0, max - 1).trimEnd()}…` : b];
 }
 
 const LARGE = 248;
@@ -57,11 +99,11 @@ export function Autour({ chemin }: { chemin: string }) {
     <>
       <svg class="graphe" viewBox={`0 0 ${LARGE} ${HAUT}`} role="group" aria-label="Liens de cette note">
         {vus.map((c, i) => <line key={c} x1={LARGE / 2} y1={HAUT / 2 - 8} x2={place(i).x} y2={place(i).y} />)}
-        <circle class="point" cx={LARGE / 2} cy={HAUT / 2 - 8} r="8" />
+        <Forme type={typeDe(chemin)} x={LARGE / 2} y={HAUT / 2 - 8} r={9} />
         {vus.map((c, i) => (
           <g key={c} tabIndex={0} role="link" aria-label={nomDeChemin(c)} data-lien={c} onClick={(e) => suivre(e, c)} onKeyDown={(e) => void (e.key === 'Enter' && ouvrirNote(c))}>
             <circle class="zone" cx={place(i).x} cy={place(i).y} r="20" />
-            <circle class="point" cx={place(i).x} cy={place(i).y} r="5" />
+            <Forme type={typeDe(c)} x={place(i).x} y={place(i).y} r={6} />
             <text aria-hidden="true" x={Math.min(LARGE - 56, Math.max(56, place(i).x))} y={place(i).y + (place(i).y < HAUT / 2 - 12 ? -11 : 19)}>{court(c)}</text>
           </g>
         ))}
@@ -71,25 +113,46 @@ export function Autour({ chemin }: { chemin: string }) {
   );
 }
 
+const LOT = 300;
 export function Graphe({ choisie: foyer }: { choisie: string | undefined }) {
   const [isolees, poserIsolees] = useState(false);
+  const [masques, poserMasques] = useState<ReadonlySet<TypeG>>(new Set());
+  const [dossier, poserDossier] = useState('');
   const etroit = petit.value;
   const viser = (c: string | null) => void (location.hash = c ? `graphe/${encodeURIComponent(c)}` : 'graphe');
   const voisines = new Set(foyer ? [foyer, ...liens.value.flatMap(([a, b]) => (a === foyer ? [b] : b === foyer ? [a] : []))] : []);
   const loin = (c: string) => Boolean(foyer) && !voisines.has(c);
   const g = useMemo(() => {
-    const uniques = [...new Map(liens.value.map(([a, b]) => [[a, b].sort().join('|'), [a, b] as const])).values()];
+    const montree = (c: string) => !masques.has(typeDe(c)) && (!dossier || c.startsWith(`${dossier}/`));
+    const toutes = [...new Map(liens.value.map(([a, b]) => [a < b ? `${a}|${b}` : `${b}|${a}`, [a, b] as const])).values()];
+    const reliees = new Set(toutes.flat());
+    const uniques = toutes.filter(([a, b]) => montree(a) && montree(b));
     const degre = new Map<string, number>();
     uniques.flat().forEach((c) => degre.set(c, (degre.get(c) ?? 0) + 1));
-    const noms = chemins.value.filter((c) => !estModele(c) && (isolees || degre.has(c)));
+    // Les plus reliées d'abord : ce sont elles qu'un grand graphe montre en premier.
+    const candidates = chemins.value.filter((c) => !estModele(c) && (isolees || reliees.has(c)));
+    const noms = candidates.filter(montree);
+    if (noms.length > LOT) noms.sort((a, b) => (degre.get(b) ?? 0) - (degre.get(a) ?? 0));
+    const types = TYPES.filter(([t]) => candidates.some((c) => typeDe(c) === t));
+    const dossiers = [...new Set(candidates.map((c) => c.split('/').slice(0, -1)[0] ?? ''))].filter(Boolean).sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
     const rang = new Map(noms.map((c, i) => [c, i]));
     const aretes = uniques.map(([a, b]) => [rang.get(a)!, rang.get(b)!] as [number, number]);
     const p = placer(noms.length, aretes, etroit ? 400 : 900, 560);
     const xs = p.map((q) => q.x);
     const ys = p.map((q) => q.y);
-    const [x, y] = [Math.min(...xs, 400) - 90, Math.min(...ys, 280) - 40];
-    return { noms, aretes, p, degre, vue: { x, y, l: Math.max(...xs, 0) + 90 - x, h: Math.max(...ys, 0) + 70 - y } };
-  }, [liens.value, chemins.value, isolees, etroit]);
+    const bords = (v: number[], milieu: number) => (v.length ? [Math.min(...v), Math.max(...v)] : [milieu, milieu]) as [number, number];
+    const [[gauche, droite], [haut, bas]] = [bords(xs, 400), bords(ys, 280)];
+    const [x, y] = [gauche - 90, haut - 40];
+    return { noms, types, dossiers, aretes, p, degre, type: noms.map(typeDe), vue: { x, y, l: droite + 90 - x, h: bas + 70 - y } };
+  }, [liens.value, chemins.value, isolees, etroit, masques, dossier]);
+  // Un grand graphe se dessine en plusieurs images : l'écran répond tout de suite.
+  const [dessines, poserDessines] = useState(LOT);
+  useLayoutEffect(() => poserDessines(LOT), [g]);
+  useEffect(() => {
+    if (dessines >= g.noms.length) return;
+    const r = requestAnimationFrame(() => poserDessines(dessines + LOT));
+    return () => cancelAnimationFrame(r);
+  }, [dessines, g]);
   const [choisie, poserVue] = useState<typeof g.vue | null>(null);
   const v = choisie ?? g.vue;
   const svg = useRef<SVGSVGElement>(null);
@@ -135,30 +198,48 @@ export function Graphe({ choisie: foyer }: { choisie: string | undefined }) {
   // Points et noms gardent la même taille à l'écran, quel que soit le zoom. Les notes les plus reliées sont nommées
   // d'abord ; un nom qui couvrirait un autre nom ou un point attend qu'on agrandisse, sauf pour les six principales.
   const u = Math.max(v.l / cadre.l, v.h / cadre.h);
-  const rayon = (c: string) => (4 + Math.min(8, 1.3 * (g.degre.get(c) ?? 0))) * u;
-  const court = (c: string) => { const n = nomDeChemin(c); return n.length > 26 ? `${n.slice(0, 25)}…` : n; };
+  const rayon = (c: string) => (4 + Math.min(8, 1.3 * (g.degre.get(c) ?? 0))) * u * Math.min(1, Math.max(0.45, Math.sqrt(300 / (g.noms.length || 1))));
+  const lignes = (c: string) => deuxLignes(nomDeChemin(c), etroit ? 15 : 22);
   const nommees = useMemo(() => {
     const pris: [number, number, number, number][] = [];
-    const r = new Set<string>();
+    /** Écart vertical du nom : dessous, ou dessus quand la place est prise. */
+    const r = new Map<string, number>();
     const points = g.noms.map((c, i) => ({ i, x: g.p[i]!.x, y: g.p[i]!.y, r: rayon(c) }));
-    for (const i of g.noms.map((_, k) => k).sort((a, b) => (g.degre.get(g.noms[b]!) ?? 0) - (g.degre.get(g.noms[a]!) ?? 0))) {
+    const poids = (c: string) => (c === foyer ? 1e6 : (g.degre.get(c) ?? 0));
+    const l = g.noms.map((_, k) => k).filter((i) => !foyer || voisines.has(g.noms[i]!)).sort((a, b) => poids(g.noms[b]!) - poids(g.noms[a]!));
+    for (const i of l.slice(0, 600)) {
       const c = g.noms[i]!;
-      const l = (court(c).length * 7.2 + 8) * u / 2;
-      const [x, y] = [g.p[i]!.x, g.p[i]!.y + rayon(c)];
-      const b: [number, number, number, number] = [x - l, y, x + l, y + 19 * u];
-      if (pris.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) continue;
-      if (r.size >= 6 && points.some((q) => q.i !== i && q.x + q.r > b[0] && q.x - q.r < b[2] && q.y + q.r > b[1] && q.y - q.r < b[3])) continue;
-      pris.push(b);
-      r.add(c);
+      const t = lignes(c);
+      const demi = ((Math.max(...t.map((x) => x.length)) * 7.4 + 8) * u) / 2;
+      const x = g.p[i]!.x;
+      const haut = (4 + 15 * t.length) * u;
+      for (const y of [g.p[i]!.y + rayon(c), g.p[i]!.y - rayon(c) - haut - 3 * u]) {
+        const b: [number, number, number, number] = [x - demi, y, x + demi, y + haut];
+        if (pris.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) continue;
+        if (r.size >= (etroit ? 1 : 6) && !foyer && points.some((q) => q.i !== i && q.x + q.r > b[0] && q.x - q.r < b[2] && q.y + q.r > b[1] && q.y - q.r < b[3])) continue;
+        pris.push(b);
+        r.set(c, y + 14 * u);
+        break;
+      }
     }
     return r;
-  }, [g, u]);
+  }, [g, u, foyer]);
+  const basculer = (t: TypeG) => {
+    const m = new Set(masques);
+    if (!m.delete(t)) m.add(t);
+    poserMasques(m);
+    poserVue(null);
+  };
   return (
     <div class="scene"><section class="ecran large">
       <div class="rang entre"><h1>Graphe</h1>{foyer && g.noms.includes(foyer) ? (
         <div class="rang"><strong>{nomDeChemin(foyer)}</strong><button type="button" class="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => ouvrirNote(foyer)}><Icone nom="external-link" />Ouvrir la note</button><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onClick={() => viser(null)}>Voir tous les liens</button></div>
       ) : <p class="att">Choisis une note pour voir ses liens.</p>}</div>
-      <div><label class="rang serre att"><input type="checkbox" checked={isolees} onChange={(e) => (poserIsolees(e.currentTarget.checked), poserVue(null))} />Notes sans lien</label></div>
+      <div class="rang entre">
+        <div class="rang legende-g" role="group" aria-label="Types affichés">{g.types.map(([t, nom]) => <button type="button" class="puce" key={t} aria-pressed={!masques.has(t)} onClick={() => basculer(t)}><svg class="forme" viewBox="0 0 16 16" aria-hidden="true"><Forme type={t} x={8} y={8} r={5} /></svg>{nom}</button>)}</div>
+        <div class="rang"><label class="coche"><input type="checkbox" checked={isolees} onChange={(e) => (poserIsolees(e.currentTarget.checked), poserVue(null))} />Notes sans lien</label>
+          {g.dossiers.length > 1 && <select class="ui-select au-contenu" aria-label="Filtrer par dossier" value={dossier} onChange={(e) => (poserDossier(e.currentTarget.value), poserVue(null))}><option value="">Dossier</option>{g.dossiers.map((d) => <option key={d} value={d}>{d}</option>)}</select>}</div>
+      </div>
       {g.noms.length ? (
         <div class="cadre-graphe">
           <svg id="graphe" ref={svg} role="group" aria-label="Liens entre les notes" viewBox={`${v.x} ${v.y} ${v.l} ${v.h}`}
@@ -169,8 +250,8 @@ export function Graphe({ choisie: foyer }: { choisie: string | undefined }) {
               const b = e.currentTarget.getBoundingClientRect();
               zoomer(e.deltaY > 0 ? 1.15 : 0.87, (e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height);
             }}>
-            {g.aretes.map(([a, b], i) => <line key={i} class={foyer && g.noms[a] !== foyer && g.noms[b] !== foyer ? 'loin' : ''} x1={g.p[a]!.x} y1={g.p[a]!.y} x2={g.p[b]!.x} y2={g.p[b]!.y} stroke-width={1.2 * u} />)}
-            {g.noms.map((c, i) => {
+            {[true, false].map((proche) => <path key={String(proche)} class={`lien-g${foyer && !proche ? ' loin' : ''}`} stroke-width={1.2 * u} d={g.aretes.filter(([a, b]) => proche === Boolean(foyer && (g.noms[a] === foyer || g.noms[b] === foyer))).map(([a, b]) => `M${g.p[a]!.x.toFixed(1)} ${g.p[a]!.y.toFixed(1)}L${g.p[b]!.x.toFixed(1)} ${g.p[b]!.y.toFixed(1)}`).join('')} />)}
+            {g.noms.slice(0, dessines).map((c, i) => {
               const r = rayon(c);
               // Premier appui : ses liens ressortent. Second : la note s'ouvre.
               const ouvrir = () => (c === foyer ? ouvrirNote(c) : viser(c));
@@ -179,11 +260,11 @@ export function Graphe({ choisie: foyer }: { choisie: string | undefined }) {
                 <g key={c} class={loin(c) ? 'loin' : ''} tabIndex={0} role="button" aria-pressed={c === foyer} aria-label={nom} onClick={() => !glisse.current && ouvrir()} onKeyDown={(e) => void (e.key === 'Enter' && ouvrir())}>
                   <title>{nom}</title>
                   <circle class="zone" cx={g.p[i]!.x} cy={g.p[i]!.y} r={Math.max(r, Math.min(16 * u, ecarts[i]! / 2))} />
-                  <circle class="point" cx={g.p[i]!.x} cy={g.p[i]!.y} r={r} stroke-width={2 * u} />
+                  <Forme type={g.type[i]!} x={g.p[i]!.x} y={g.p[i]!.y} r={r} u={u} />
                 </g>
               );
             })}
-            {g.noms.map((c, i) => (foyer ? voisines.has(c) : nommees.has(c)) && <text key={c} aria-hidden="true" x={g.p[i]!.x} y={g.p[i]!.y + rayon(c) + 14 * u} font-size={13 * u} stroke-width={4 * u}>{court(c)}</text>)}
+            {g.noms.map((c, i) => nommees.has(c) && <text key={c} aria-hidden="true" y={nommees.get(c)} font-size={13 * u} stroke-width={4 * u}>{lignes(c).map((t, k) => <tspan key={k} x={g.p[i]!.x} dy={k ? 15 * u : 0}>{t}</tspan>)}</text>)}
           </svg>
           <div class="zoom">
             <button type="button" class="ui-btn ui-btn--outline ui-btn--icon" aria-label="Agrandir" onClick={() => zoomer(0.7)}><Icone nom="plus" /></button>
@@ -191,7 +272,7 @@ export function Graphe({ choisie: foyer }: { choisie: string | undefined }) {
             <button type="button" class="ui-btn ui-btn--outline ui-btn--icon" aria-label="Tout voir" onClick={() => poserVue(null)}><Icone nom="maximize" /></button>
           </div>
         </div>
-      ) : <p class="att">Aucun lien entre tes notes. Dans une note, tape [[ puis le nom d’une autre pour les relier.</p>}
+      ) : masques.size || dossier ? <div class="vide rang entre"><span>Aucune note avec ces filtres.</span><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onClick={() => (poserMasques(new Set()), poserDossier(''))}>Tout afficher</button></div> : <p class="att">Aucun lien entre tes notes. Dans une note, tape [[ puis le nom d’une autre pour les relier.</p>}
     </section></div>
   );
 }

@@ -6,10 +6,12 @@ import { voix } from '../capture.ts';
 import { nomDe } from '../coeur/chemins.ts';
 import { gardeOnglet, jetees, nomDeChemin, onglets, vues } from '../coffre.ts';
 import { avis, direErreur, lancerSynchro, notes, ouvert, pret, relire, synchro } from '../etat.ts';
-import { installerMajWindows, majWindows } from '../maj-windows.ts';
+import { installerMajWindows, majWindows, portable } from '../maj-windows.ts';
 import { pf } from '../plateforme/index.ts';
 import { progres } from '../transcription.ts';
 import { Assistant } from './assistant.tsx';
+import { ActiverSynchro } from './activer-synchro.tsx';
+import { Bienvenue, neuf } from './bienvenue.tsx';
 import { Capture } from './capture.tsx';
 import { aller, Bic, heureLisible, Icone, Menu, ouvrirNote, petit, replacer, route, touche, type Ecran, type NomIcone } from './commun.tsx';
 import { Corbeille, MenuTelephone } from './divers.tsx';
@@ -19,9 +21,10 @@ import { Arbre, Etiquette, Notes, NouvelleNote, proposerNouvelle } from './notes
 import { Apercu, basculerPalette, ouvrirJour, ouvrirPalette, Palette } from './palette.tsx';
 import { Reglages } from './reglages.tsx';
 import { BoutonTheme } from './theme.tsx';
-import { Vue } from './vues.tsx';
+import { NommerVersion, Versions } from './versions.tsx';
+import { ReglerVue, Vue } from './vues.tsx';
 
-const NOMS: Record<Ecran, string> = { jour: 'Aujourd’hui', notes: 'Notes', capture: 'Capturer', assistant: 'Assistant', graphe: 'Graphe', reglages: 'Réglages', vue: 'Vue', etiquette: 'Étiquette', corbeille: 'Corbeille', menu: 'Menu' };
+const NOMS: Record<Ecran, string> = { bienvenue: 'Bienvenue', synchro: 'Activer la synchro', versions: 'Versions', jour: 'Aujourd’hui', notes: 'Notes', capture: 'Capturer', assistant: 'Assistant', graphe: 'Graphe', reglages: 'Réglages', vue: 'Vue', etiquette: 'Étiquette', corbeille: 'Corbeille', menu: 'Menu' };
 const COTE: [Ecran, NomIcone][] = [['jour', 'calendar-check'], ['notes', 'file-text'], ['capture', 'plus'], ['assistant', 'sparkles'], ['graphe', 'waypoints']];
 const BAS: [Ecran, NomIcone][] = [['jour', 'calendar-check'], ['notes', 'file-text'], ['capture', 'plus'], ['assistant', 'sparkles'], ['menu', 'menu']];
 
@@ -50,7 +53,7 @@ function EtatSynchro({ court }: { court?: boolean }) {
     'hors-ligne': ['cloud-off', 'Hors ligne : tout est gardé ici'] as [NomIcone, string],
     echec: ['cloud-alert', s.message ?? 'La synchro a échoué'] as [NomIcone, string],
   }[s.etat];
-  const agir = () => (s.etat === 'non' ? aller('reglages/notes') : void lancerSynchro());
+  const agir = () => (s.etat === 'non' ? aller(pf.genre === 'web' ? 'synchro' : 'reglages/notes') : void lancerSynchro());
   return court ? (
     <button type="button" class={`ui-btn ui-btn--ghost ui-btn--icon etat-court ${s.etat}`} onClick={agir} aria-label={`${texte}. ${s.etat === 'non' ? 'Régler' : 'Synchroniser'}`}><Icone nom={icone} /></button>
   ) : (
@@ -66,7 +69,7 @@ const El = ({ id, icone, children }: { id: Ecran; icone: NomIcone; children?: Co
 };
 function Bas() {
   const { ecran, chemin, mode } = route.value;
-  const ici: Ecran = ['vue', 'etiquette'].includes(ecran) ? 'notes' : ['graphe', 'reglages', 'corbeille'].includes(ecran) ? 'menu' : ecran;
+  const ici: Ecran = ['vue', 'etiquette', 'versions'].includes(ecran) ? 'notes' : ['graphe', 'reglages', 'corbeille', 'synchro'].includes(ecran) ? 'menu' : ecran === 'bienvenue' ? 'jour' : ecran;
   // Appuyer sur l'écran déjà ouvert revient à son début.
   const ouvrir = (id: Ecran) => (ecran === id && !chemin && !mode ? scrollTo({ top: 0, behavior: 'smooth' }) : aller(id));
   return <nav class="bas" aria-label="Écrans">{BAS.map(([id, icone]) => <button type="button" key={id} onClick={() => ouvrir(id)} {...(ici === id && { 'aria-current': 'page' as const })}><Icone nom={icone} /><span>{NOMS[id]}</span>{id === 'assistant' && <Pastille />}</button>)}</nav>;
@@ -77,7 +80,7 @@ function Cote() {
       <div class="ui-appbar"><Marque /><div class="ui-appbar__actions"><BoutonTheme /><LienPerso /></div></div>
       <button type="button" class="chercher" onClick={ouvrirPalette}><Icone nom="search" />Chercher ou agir <kbd>{touche('K')}</kbd></button>
       <nav class="nav" aria-label="Écrans">{COTE.map(([id, icone]) => <El key={id} id={id} icone={icone}>{id === 'assistant' && <Pastille />}</El>)}</nav>
-      <Arbre />
+      <div class="defile"><Arbre /></div>
       <div class="pied"><El id="corbeille" icone="trash-2">{jetees.value.length > 0 && <span class="att">{jetees.value.length}</span>}</El><El id="reglages" icone="settings" /><EtatSynchro /></div>
     </aside>
   );
@@ -93,7 +96,8 @@ function Onglets() {
     if (suite) ouvrirNote(suite);
     else aller('notes');
   };
-  if (!l.length) return null;
+  // Une seule note ouverte : l'onglet répéterait son titre.
+  if (l.length < 2) return null;
   return (
     <nav class="onglets" aria-label="Onglets">
       {l.map((c) => (
@@ -124,7 +128,7 @@ function Accueil() {
       <h1>Où sont tes notes ?</h1>
       <p>Cortex lit et écrit de simples fichiers dans un dossier de ton PC. Ils restent à toi, lisibles par n’importe quel éditeur.</p>
       <div class="deux">
-        <div class="ui-card"><h2>Je commence</h2><p class="att">Crée le dossier « Cortex » dans tes Documents.</p><div><button type="button" class="ui-btn" disabled={occupe} onClick={() => ouvrir(pf.creerDossier)}>Créer mon dossier</button></div></div>
+        <div class="ui-card"><h2>Je commence</h2><p class="att">{portable.value ? 'Crée le dossier « Mes notes » à côté de Cortex.' : 'Crée le dossier « Cortex » dans tes Documents.'}</p><div><button type="button" class="ui-btn" disabled={occupe} onClick={() => ouvrir(pf.creerDossier)}>Créer mon dossier</button></div></div>
         <div class="ui-card"><h2>J’ai déjà des notes</h2><p class="att">Ouvre un dossier de fichiers Markdown, par exemple celui d’Obsidian. Rien n’est converti.</p><div><button type="button" class="ui-btn ui-btn--outline" disabled={occupe} onClick={() => ouvrir(pf.choisirDossier)}>Choisir le dossier</button></div></div>
       </div>
     </div>
@@ -138,10 +142,14 @@ const Avis = () => (
 );
 
 const ecranDe = () => {
-  const { ecran, mode } = route.value;
+  const { ecran, chemin, mode, version } = route.value;
   switch (ecran) {
-    case 'jour': return <Jour />;
+    // Un coffre vide commence par un choix ; le reste de l'application reste accessible.
+    case 'jour': return neuf.value ? <Bienvenue /> : <Jour />;
+    case 'bienvenue': return <Bienvenue />;
+    case 'synchro': return <ActiverSynchro reprise={mode === 'reprendre'} />;
     case 'notes': return <Notes />;
+    case 'versions': return notes.value.has(chemin!) ? <Versions key={chemin} chemin={chemin!} version={version} /> : <Notes />;
     case 'capture': return <Capture />;
     case 'assistant': return <Assistant />;
     case 'graphe': return <Graphe choisie={mode} />;
@@ -189,7 +197,7 @@ export function App() {
   const bandeaux = (
     <>
       {voix.value.etat === 'cours' && ecran !== 'capture' && <button type="button" class="ui-btn ui-btn--outline bandeau" onClick={() => aller('capture/voix')}><Icone nom="mic" />Dictée en cours : y revenir</button>}
-      {majWindows.value.etat === 'prete' && <button type="button" class="ui-btn ui-btn--outline bandeau" onClick={() => void installerMajWindows()}><Icone nom="refresh-cw" />Cortex {majWindows.value.version} est prêt : redémarrer</button>}
+      {majWindows.value.etat === 'prete' && <button type="button" class="ui-btn ui-btn--outline bandeau" onClick={() => void installerMajWindows()}><Icone nom="refresh-cw" />Cortex {majWindows.value.version} est {portable.value ? 'disponible : télécharger' : 'prêt : redémarrer'}</button>}
       {progres.value && ecran !== 'capture' && <p class="att bandeau" role="status">{progres.value}</p>}
     </>
   );
@@ -206,6 +214,8 @@ export function App() {
       </div>
       {petit.value && <Bas />}
       <NouvelleNote />
+      <NommerVersion />
+      <ReglerVue />
       <Palette />
       <Menu />
       <Apercu />

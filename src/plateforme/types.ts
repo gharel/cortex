@@ -1,4 +1,5 @@
 import type { Bilan } from '../coeur/synchro.ts';
+import type { Passe, Suite } from '../coeur/versions.ts';
 
 /** Tout ce qui diffère entre le navigateur et l'application Windows. */
 export interface Plateforme {
@@ -22,6 +23,10 @@ export interface Plateforme {
   viderCorbeille(): Promise<void>;
   synchroReglee(): Promise<boolean>;
   synchroniser(appareil: string): Promise<Bilan>;
+  /** États passés d'un fichier dans le dépôt, du plus récent au plus ancien ; null sans dépôt. `suite` reprend où on s'est arrêté. */
+  histoire(chemin: string, suite: Suite | null): Promise<{ passes: Passe[]; suite: Suite | null } | null>;
+  /** Contenu d'un fichier à un commit donné ; null s'il n'y était pas. */
+  lirePasse(commit: string, chemin: string): Promise<Uint8Array | null>;
   secret(nom: string): Promise<string>;
   poserSecret(nom: string, valeur: string): Promise<void>;
   /** Requête sans la limite CORS quand la plateforme le permet. */
@@ -33,6 +38,8 @@ export interface Plateforme {
   maj?: {
     /** Numéro de la version plus récente, ou null. */
     chercher(): Promise<string | null>;
+    /** Version portable : elle se remplace à la main, ses données restent à côté d'elle. */
+    portable(): Promise<boolean>;
     telecharger(): Promise<void>;
     /** Ferme Cortex, installe et le rouvre. */
     installer(): Promise<void>;

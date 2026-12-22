@@ -2,8 +2,10 @@
 
 mod coffre;
 mod mise_a_jour;
+mod portable;
 mod synchro;
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use coffre::Fichier;
 use mise_a_jour::MiseAJour;
 use std::fs;
@@ -12,7 +14,7 @@ use std::sync::{Mutex, PoisonError, RwLock};
 use synchro::Bilan;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, State, WindowEvent};
+use tauri::{AppHandle, Manager, State, WebviewWindowBuilder, WindowEvent};
 
 #[derive(Default)]
 struct Etat {
@@ -26,9 +28,16 @@ impl Etat {
     }
 }
 fn memoire(app: &AppHandle) -> Result<PathBuf, String> {
+    if let Some(d) = portable::donnees() {
+        return Ok(d.join("coffre.txt"));
+    }
     Ok(app.path().app_config_dir().map_err(|e| e.to_string())?.join("coffre.txt"))
 }
 
+#[tauri::command]
+fn est_portable() -> bool {
+    portable::donnees().is_some()
+}
 #[tauri::command]
 fn dossier(etat: State<'_, Etat>) -> Option<String> {
     etat.racine().ok().map(|r| r.display().to_string())
@@ -41,13 +50,17 @@ fn ouvrir_dossier(app: AppHandle, etat: State<'_, Etat>, dossier: String) -> Res
     }
     let m = memoire(&app)?;
     fs::create_dir_all(m.parent().unwrap_or(&m)).map_err(|e| e.to_string())?;
-    fs::write(m, &dossier).map_err(|e| e.to_string())?;
+    let note = portable::donnees().map_or_else(|| d.clone(), |p| portable::a_noter(p, &d));
+    fs::write(m, note.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
     *etat.racine.write().unwrap_or_else(PoisonError::into_inner) = Some(d);
     Ok(dossier)
 }
 #[tauri::command(async)]
 fn creer_dossier(app: AppHandle, etat: State<'_, Etat>) -> Result<String, String> {
-    let d = app.path().document_dir().map_err(|e| e.to_string())?.join("Cortex");
+    let d = match portable::donnees() {
+        Some(p) => portable::a_ouvrir(p, "Mes notes"),
+        None => app.path().document_dir().map_err(|e| e.to_string())?.join("Cortex"),
+    };
     fs::create_dir_all(&d).map_err(|e| format!("Le dossier n'a pas pu être créé : {e}"))?;
     ouvrir_dossier(app, etat, d.display().to_string())
 }
@@ -92,6 +105,17 @@ fn synchro_reglee(etat: State<'_, Etat>) -> bool {
 fn synchroniser(etat: State<'_, Etat>, appareil: String, quand: String) -> Result<Bilan, String> {
     let quand: String = quand.chars().filter(|c| c.is_ascii_digit() || " -".contains(*c)).take(20).collect();
     synchro::synchroniser(&etat.racine()?, &etat.verrou, &appareil, &quand)
+}
+
+#[tauri::command(async)]
+fn histoire(etat: State<'_, Etat>, chemin: String, saut: usize) -> Result<Option<Vec<synchro::Passe>>, String> {
+    coffre::verifier(&chemin)?;
+    synchro::histoire(&etat.racine()?, &chemin, saut)
+}
+#[tauri::command(async)]
+fn lire_passe(etat: State<'_, Etat>, commit: String, chemin: String) -> Result<Option<String>, String> {
+    coffre::verifier(&chemin)?;
+    Ok(synchro::lire_passe(&etat.racine()?, &commit, &chemin)?.map(|o| STANDARD.encode(o)))
 }
 
 /// Clés gardées dans le gestionnaire d'identification de Windows.
@@ -150,6 +174,12 @@ fn montrer(app: &AppHandle) {
 }
 
 pub fn lancer() {
+    let mut contexte = tauri::generate_context!();
+    if portable::donnees().is_some() {
+        // Distincte de la copie installée : les deux peuvent être ouvertes, chacune avec ses réglages.
+        contexte.config_mut().identifier.push_str(".portable");
+        portable::declarer(&contexte.config().identifier);
+    }
     tauri::Builder::default()
         // Doit rester en premier : un second lancement réveille la fenêtre du premier.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| montrer(app)))
@@ -162,10 +192,17 @@ pub fn lancer() {
         .manage(MiseAJour::default())
         .setup(|app| {
             if let Ok(d) = fs::read_to_string(memoire(app.handle())?) {
-                let d = PathBuf::from(d.trim());
+                let d = portable::donnees().map_or_else(|| PathBuf::from(d.trim()), |p| portable::a_ouvrir(p, d.trim()));
                 if d.is_dir() {
                     *app.state::<Etat>().racine.write().unwrap_or_else(PoisonError::into_inner) = Some(d);
                 }
+            }
+            for conf in app.config().app.windows.clone() {
+                let mut f = WebviewWindowBuilder::from_config(app.handle(), &conf)?;
+                if let Some(p) = portable::donnees() {
+                    f = f.data_directory(p.join("fenetre"));
+                }
+                f.build()?;
             }
             let ouvrir = MenuItem::with_id(app, "ouvrir", "Ouvrir Cortex", true, None::<&str>)?;
             let quitter = MenuItem::with_id(app, "quitter", "Quitter", true, None::<&str>)?;
@@ -201,9 +238,9 @@ pub fn lancer() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            dossier, ouvrir_dossier, creer_dossier, lister, lire, ecrire, supprimer, corbeille, restaurer, vider_corbeille, synchro_reglee, synchroniser,
+            est_portable, dossier, ouvrir_dossier, creer_dossier, lister, lire, ecrire, supprimer, corbeille, restaurer, vider_corbeille, synchro_reglee, synchroniser, histoire, lire_passe,
             secret, poser_secret, chercher_maj, telecharger_maj, installer_maj
         ])
-        .run(tauri::generate_context!())
+        .run(contexte)
         .expect("Cortex n'a pas pu démarrer");
 }

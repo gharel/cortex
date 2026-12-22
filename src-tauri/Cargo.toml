@@ -1,7 +1,7 @@
 [package]
 name = "cortex"
 description = "Cortex : notes Markdown et second cerveau"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/gharel/cortex"
@@ -25,11 +25,13 @@ serde_json = "1"
 sha1 = "0.10"
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
-tauri-plugin-http = "2"
+# Sans « cookies » : aucun site appelé ne peut en laisser sur le poste.
+tauri-plugin-http = { version = "2", default-features = false, features = ["rustls-tls", "http2", "charset", "system-proxy"] }
 tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
+winreg = "0.56"
 
 [dev-dependencies]
 tempfile = "3"

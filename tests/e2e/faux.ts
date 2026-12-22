@@ -11,6 +11,11 @@ export class FauxGitHub {
   tete = 'c0';
   n = 0;
   jetons: string[] = [];
+  /** Dépôts que la clé ouvre. */
+  depots = [{ full_name: 'moi/notes', private: true }];
+  /** Un dépôt tout juste créé n'a aucune branche. */
+  vide = false;
+  recits = new Map<string, { message: string; date: string }>([['c0', { message: 'départ', date: '2026-12-01T00:00:00Z' }]]);
   constructor(fichiers: Record<string, string>) {
     const a = new Map(Object.entries(fichiers).map(([c, t]) => [c, this.blob(Buffer.from(t))]));
     this.arbres.set('a0', a);
@@ -33,6 +38,28 @@ export class FauxGitHub {
       const u = new URL(q.url());
       const p = u.pathname.replace('/repos/moi/notes/git', '');
       const corps = q.postData() ? JSON.parse(q.postData()!) : {};
+      if (p === '/user/repos') return json(this.depots);
+      if (p === '/repos/moi/notes') return json({ default_branch: 'main' });
+      if (p === '/repos/moi/notes/contents/README.md' && q.method() === 'PUT') {
+        this.vide = false;
+        this.arbres.get('a0')!.set('README.md', this.blob(Buffer.from(corps.content, 'base64')));
+        return json({}, 201);
+      }
+      if (p === '/repos/moi/notes/commits') {
+        const [chemin, page, taille] = [u.searchParams.get('path')!, Number(u.searchParams.get('page') ?? 1), Number(u.searchParams.get('per_page') ?? 30)];
+        const l: string[] = [];
+        for (let c: string | undefined = u.searchParams.get('sha')?.startsWith('c') ? u.searchParams.get('sha')! : this.tete; c; c = this.parents.get(c)) {
+          const [ici, avant] = [this.arbres.get(this.commits.get(c)!)!.get(chemin), this.parents.has(c) ? this.arbres.get(this.commits.get(this.parents.get(c)!)!)!.get(chemin) : undefined];
+          if (ici !== avant) l.push(c);
+        }
+        return json(l.slice((page - 1) * taille, page * taille).map((s) => ({ sha: s, commit: { message: this.recits.get(s)!.message, committer: { date: this.recits.get(s)!.date }, author: { date: this.recits.get(s)!.date } } })));
+      }
+      if (p.startsWith('/repos/moi/notes/commits/')) return json({ files: [] });
+      if (p.startsWith('/repos/moi/notes/contents/')) {
+        const s = this.arbres.get(this.commits.get(u.searchParams.get('ref') ?? this.tete)!)!.get(decodeURIComponent(p.slice(26)));
+        return s ? r.fulfill({ headers: cors, body: this.blobs.get(s)! }) : json({}, 404);
+      }
+      if (this.vide) return json({ message: 'Git Repository is empty.' }, 409);
       if (p === '/ref/heads/main') return json({ object: { sha: this.tete } });
       if (q.method() === 'GET' && p.startsWith('/trees/')) return json({ truncated: false, tree: [...this.arbres.get(this.commits.get(p.slice(7))!)!].map(([path, s]) => ({ path, type: 'blob', mode: '100644', sha: s })) });
       if (q.method() === 'GET') return r.fulfill({ headers: cors, body: this.blobs.get(p.slice(7))! });
@@ -46,6 +73,7 @@ export class FauxGitHub {
       if (p === '/commits') {
         this.commits.set(`c${++this.n}`, corps.tree);
         this.parents.set(`c${this.n}`, corps.parents[0]);
+        this.recits.set(`c${this.n}`, { message: corps.message, date: this.date });
         return json({ sha: `c${this.n}` });
       }
       if (q.method() === 'PATCH') {
@@ -57,6 +85,7 @@ export class FauxGitHub {
     });
   }
   parents = new Map<string, string>();
+  date = '2026-12-16T00:00:00Z';
 }
 
 export const COFFRE = {
@@ -96,6 +125,7 @@ export async function ouvrir(page: Page, hash = '', reglages: object = {}): Prom
 export async function relier(page: Page, appareil: string): Promise<void> {
   await ouvrir(page, '#reglages/notes');
   await page.getByLabel('Nom de cet appareil').fill(appareil);
+  await page.getByText('J’ai déjà un dépôt et une clé').click();
   await page.getByLabel('Dépôt GitHub privé').fill('https://github.com/moi/notes');
   await page.getByLabel('Clé d’accès GitHub').fill('bon-jeton');
   await page.getByLabel('Clé d’accès GitHub').press('Enter');
