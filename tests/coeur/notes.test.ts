@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cheminSur, ignore, nomFichier } from '../../src/coeur/chemins.ts';
-import { analyser, poserPropriete, resoudre } from '../../src/coeur/md.ts';
+import { analyser, integres, poserPropriete, resoudre } from '../../src/coeur/md.ts';
 import { empreinte, versOctets, versTexte } from '../../src/coeur/octets.ts';
 import { cocher, ecrireTache, lireRegle, modifierTache, rappels, saisieDe, suivante, TacheChangee, texteRegle, type Saisie } from '../../src/coeur/taches.ts';
 
@@ -16,6 +16,10 @@ describe('notes', () => {
     expect(n.etiquettes).toEqual(['été', 'bois']);
     expect(n.taches).toHaveLength(1);
     expect(n.taches[0]).toMatchObject({ titre: 'Faire', echeance: '2026-12-18', repeter: 'every week', ligne: 11 });
+  });
+  it('relève les fichiers intégrés, pas les adresses web ni le code', () => {
+    const n = analyser('a.md', '![[p.jpg]] ![[p.jpg|300]] ![[Note#Partie]] [[Lien]]\n![x](img/mon%20plan.png "Plan") ![](<../b c.svg>) ![](plan(1).png)\n![](https://a.b/c.png) ![](data:image/png;base64,AA) ![](//a.b/c.png)\n`![[non.png]]`\n```\n![[non.png]]\n```\n');
+    expect(integres(n.corps)).toEqual(['p.jpg', 'Note', 'img/mon plan.png', 'b c.svg', 'plan(1).png']);
   });
   it('résout les liens comme Obsidian', () => {
     const c = ['x/y/Note.md', 'z/Note.md', 'Autre.md'];

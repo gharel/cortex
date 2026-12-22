@@ -116,9 +116,21 @@ export function trouver(q: string, max: number): { total: number; liste: Trouvee
 export const chemins = computed(() => [...notes.value.keys()]);
 const resolution = computed(() => indexer(chemins.value));
 export const viser = (cible: string): string | undefined => resolution.value(cible);
+const plie = (c: string) => c.normalize('NFC').toLowerCase();
+/** Fichiers rangés par nom : une cible se trouve sans parcourir tout le coffre. */
+const parNomDeFichier = computed(() => {
+  const m = new Map<string, string[]>();
+  for (const c of fichiers.value.keys()) {
+    const nom = plie(c).split('/').pop()!;
+    const deja = m.get(nom);
+    if (deja) deja.push(c);
+    else m.set(nom, [c]);
+  }
+  return m;
+});
 export const viserMedia = (cible: string): string | undefined => {
-  const n = cible.normalize('NFC').toLowerCase();
-  return [...fichiers.value.keys()].find((c) => c.normalize('NFC').toLowerCase() === n || c.normalize('NFC').toLowerCase().endsWith(`/${n}`));
+  const n = plie(cible);
+  return parNomDeFichier.value.get(n.split('/').pop()!)?.find((c) => plie(c) === n || plie(c).endsWith(`/${n}`));
 };
 export const liens = computed(() => {
   const r: [string, string][] = [];

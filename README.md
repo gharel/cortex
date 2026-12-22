@@ -11,7 +11,7 @@ Notes Markdown et second cerveau, avec l’IA de son choix. Sur Windows, sur le 
 - **Tes fichiers restent des fichiers.** Des `.md` dans des dossiers, lisibles par Obsidian ou n’importe quel éditeur.
 - **Capturer** du texte, une dictée, un dessin, une photo ou un lien, en deux gestes.
 - **Écrire** : la mise en forme apparaît pendant la frappe. « / » insère un titre, une tâche, un tableau ou une image, et le fichier reste du Markdown.
-- **Organiser** : propriétés à remplir, modèles, note du jour, et vues en tableau, kanban, calendrier ou galerie. Un contrôle du coffre relève liens cassés, retards et statuts vides.
+- **Organiser** : propriétés à remplir, modèles, note du jour, et vues en tableau, kanban, calendrier ou galerie. Un contrôle du coffre relève liens cassés, fichiers introuvables, retards et statuts vides.
 - **Relier** : liens `[[entre notes]]`, notes qui citent, étiquettes, graphe, recherche tolérante aux fautes, avec le passage trouvé.
 - **Tâches** datées ou non, récurrentes, comprises en toutes lettres (« demain à 9 h »), reportées en un geste, au format du plugin Tasks d’Obsidian, avec rappels.
 - **Remonter le temps** : chaque note garde ses versions. Compare, reprends un passage ou restaure tout.

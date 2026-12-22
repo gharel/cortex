@@ -98,6 +98,23 @@ export function analyser(chemin: string, texte: string): Note {
   };
 }
 
+/** Fichiers et notes montrés dans le texte : `![[croquis.svg|300]]` ou `![légende](img/a.png)`. Une adresse web n'en est pas un. */
+export function integres(corps: string): string[] {
+  const l = [...corps.matchAll(/!\[\[([^\]|#\n]+)[^\]\n]*\]\]|!\[[^\]\n]*\]\((?:<([^>\n]+)>|((?:[^()\s]|\([^()\s]*\))+))(?:\s[^)\n]*)?\)/g)].flatMap(([, wiki, chevrons, adresse]) => {
+    if (wiki) return wiki.trim();
+    const a = (chevrons ?? adresse)!;
+    if (/^([a-z][a-z\d+.-]*:|\/\/|#)/i.test(a)) return [];
+    let c = a.replace(/[?#].*$/, '');
+    try {
+      c = decodeURIComponent(c);
+    } catch {
+      // Adresse gardée telle quelle.
+    }
+    return c.replace(/^(\.{0,2}\/)+/, '');
+  });
+  return [...new Set(l.filter(Boolean))];
+}
+
 /** Retrouve la note visée par [[cible]], comme Obsidian : chemin exact, puis nom de fichier (le chemin le plus court gagne). */
 export const resoudre = (cible: string, chemins: Iterable<string>): string | undefined => indexer(chemins)(cible);
 const norme = (c: string) => c.replace(/\.md$/i, '').normalize('NFC').toLowerCase();

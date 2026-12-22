@@ -87,13 +87,24 @@ test('toutes les notes : filtres par type, dossier et étiquette, gardés au ret
 });
 
 test('le contrôle du coffre se corrige sur place, sans IA', async ({ page, context }) => {
-  const g = await preparer(page, context, { ...COFFRE_BASE, '30 PROJECTS/Vieux site.md': '---\ntype: projet\nstatut_projet: todo\necheance: 2026-12-01\n---\n# Vieux site\n', '30 PROJECTS/Flou.md': '---\ntype: projet\nstatut_projet:\n---\n# Flou\n' });
+  const g = await preparer(page, context, { ...COFFRE_BASE, '30 PROJECTS/Vieux site.md': '---\ntype: projet\nstatut_projet: todo\necheance: 2026-12-01\n---\n# Vieux site\n', '30 PROJECTS/Flou.md': '---\ntype: projet\nstatut_projet:\n---\n# Flou\n\n![[croquis.svg]] ![[photo.png]] ![[Bois]] ![](https://exemple.invalid/b.png)\n', '20 RESOURCES/photo.png': 'x', '50 CLIENTS/Agence Lumio/Agence Lumio.md': '---\ntype: client\nstatut_client: client\nprochaine_action: 2026-12-10\n---\n# Agence Lumio\n' });
   await page.getByRole('button', { name: 'Vérifier le coffre' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Vérifier le coffre');
   await page.getByRole('region', { name: 'Statuts vides' }).getByLabel('Statut, Flou').selectOption('todo');
   await expect(page.getByRole('region', { name: 'Statuts vides' })).toHaveCount(0);
   await page.getByRole('region', { name: 'Échéances dépassées' }).getByLabel('Échéance, Vieux site').fill('2026-12-30');
+  await page.getByRole('region', { name: 'Échéances dépassées' }).getByLabel('Prochaine action, Agence Lumio').fill('2026-12-18');
   await expect(page.getByRole('region', { name: 'Échéances dépassées' })).toHaveCount(0);
+  const absents = page.getByRole('region', { name: 'Fichiers introuvables' });
+  await expect(absents.getByRole('listitem')).toHaveCount(1);
+  await expect(absents).toContainText('croquis.svg');
+  await absents.getByRole('button', { name: 'Flou' }).click();
+  await page.locator('.cm-line', { hasText: 'croquis' }).click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('Sans image.');
+  await expect(page.locator('.enreg').first()).toHaveText('Enregistré');
+  await aller(page, 'controle');
+  await expect(absents).toHaveCount(0);
   await page.getByRole('region', { name: 'Liens cassés' }).getByRole('button', { name: 'Créer la note Absente' }).click();
   await expect(page.locator('.cm-content')).toBeVisible();
   await aller(page, 'controle');
@@ -101,6 +112,7 @@ test('le contrôle du coffre se corrige sur place, sans IA', async ({ page, cont
   await synchroniser(page);
   expect(g.fichiers()['30 PROJECTS/Vieux site.md']).toContain('echeance: 2026-12-30');
   expect(g.fichiers()['30 PROJECTS/Flou.md']).toContain('statut_projet: todo');
+  expect(g.fichiers()['50 CLIENTS/Agence Lumio/Agence Lumio.md']).toContain('prochaine_action: 2026-12-18');
 });
 
 test('les boutons d’un tableau ne se montrent que pendant l’édition', async ({ page, context }) => {

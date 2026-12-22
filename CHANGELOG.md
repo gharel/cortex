@@ -1,5 +1,9 @@
 # Versions
 
+## 1.3.1 (23 décembre 2026)
+
+- **Vérifier le coffre** signale aussi les images et fichiers introuvables dans une note, et les prochaines actions de clients dépassées.
+
 ## 1.3.0 (23 décembre 2026)
 
 - **Dates en toutes lettres** : « Appeler Lumio demain à 9 h » donne la date et le rappel. « Chaque lundi », « dans deux semaines » ou « le 12 janvier » aussi.
