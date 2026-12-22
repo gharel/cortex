@@ -23,4 +23,12 @@ export interface Plateforme {
   notifier(titre: string, corps: string, cle: string, chemin: string): Promise<void>;
   permissionNotifier(): Promise<boolean>;
   ouvrirLien(url: string): void;
+  /** Mise à jour de l'application Windows ; sur le web, c'est le service worker (maj.ts). */
+  maj?: {
+    /** Numéro de la version plus récente, ou null. */
+    chercher(): Promise<string | null>;
+    telecharger(): Promise<void>;
+    /** Ferme Cortex, installe et le rouvre. */
+    installer(): Promise<void>;
+  };
 }

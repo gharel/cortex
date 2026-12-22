@@ -1,5 +1,9 @@
 # Versions
 
+## 0.3.0 (22 décembre 2026)
+
+- **Windows** : Cortex cherche et télécharge seul ses nouvelles versions, puis propose de redémarrer. Quitter Cortex les installe aussi. Depuis une version plus ancienne, installe celle-ci à la main une dernière fois.
+
 ## 0.2.1 (22 décembre 2026)
 
 - **Confidentialité** : la page web demande aux moteurs de recherche et aux robots d’IA de ne pas l’indexer. Rien ne change dans l’application Windows.

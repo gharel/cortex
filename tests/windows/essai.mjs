@@ -32,7 +32,7 @@ const config = join(process.env.APPDATA, 'io.github.gharel.cortex', 'coffre.txt'
 const ancien = existsSync(config) ? readFileSync(config) : null;
 let n;
 try {
-  for (let i = 0; !n && i < 40; i++) n = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => new Promise((ok) => setTimeout(ok, 500)));
+  for (let i = 0; !n && i < 120; i++) n = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => new Promise((ok) => setTimeout(ok, 500)));
   // Le port répond parfois avant que la fenêtre ait sa page.
   let p;
   for (let i = 0; !p && i < 60; i++) if (!(p = n.contexts()[0]?.pages()[0])) await new Promise((ok) => setTimeout(ok, 500));

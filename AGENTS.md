@@ -20,8 +20,8 @@ Application de notes Markdown. Lire `docs/ARCHITECTURE.md` avant de toucher à l
 
 ## Vérifier
 
-`npm run check`, `npm run test:e2e`, puis `cargo test` dans `src-tauri`. L’application Windows construite : `node tests/windows/essai.mjs`. La transcription réelle : `tests/e2e/whisper.manuel.ts`.
+`npm run check`, `npm run test:e2e`, puis `cargo test` dans `src-tauri`. L’application Windows construite : `node tests/windows/essai.mjs`. La mise à jour : `node tests/windows/maj.mjs`, dans l’intégration continue (sur un poste, construire les deux versions avec un `productName` et un `identifier` d’essai). La transcription réelle : `tests/e2e/whisper.manuel.ts`.
 
 ## Publier
 
-Pousser sur `main` publie le site. Pour Windows : même version dans `package.json` et `src-tauri/Cargo.toml`, section dans `CHANGELOG.md`, puis étiquette `vX.Y.Z`.
+Pousser sur `main` publie le site. Pour Windows : même version dans `package.json` et `src-tauri/Cargo.toml`, section dans `CHANGELOG.md`, puis étiquette `vX.Y.Z`. Le flux signe la mise à jour avec les secrets `TAURI_SIGNING_PRIVATE_KEY` et `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` : ne jamais committer ni changer cette clé, les copies installées refuseraient la suite.

@@ -19,7 +19,7 @@ Notes Markdown et second cerveau, avec l’IA de son choix. Sur Windows, sur le 
 
 **Sur le web ou le téléphone.** Ouvre l’adresse ci-dessus. Sur iPhone : Partager, puis « Sur l’écran d’accueil ». Pour synchroniser, crée un dépôt GitHub privé contenant au moins un fichier, puis une [clé d’accès](https://github.com/settings/personal-access-tokens/new) limitée à ce dépôt, avec le droit *Contents : Read and write*. Colle les deux dans Réglages, Notes et synchro.
 
-**Sur Windows.** Installe, puis crée un dossier ou choisis celui de tes notes. S’il s’agit d’un dépôt git relié à GitHub, la synchro marche aussitôt avec l’accès git du PC. L’installateur n’est pas signé : Windows peut afficher un avertissement au premier lancement.
+**Sur Windows.** Installe, puis crée un dossier ou choisis celui de tes notes. S’il s’agit d’un dépôt git relié à GitHub, la synchro marche aussitôt avec l’accès git du PC. L’installateur n’est pas signé : Windows peut afficher un avertissement au premier lancement. Ensuite, Cortex se met à jour seul.
 
 **Rappels, application fermée.** Voir [docs/RELAIS.md](docs/RELAIS.md).
 
@@ -30,6 +30,7 @@ Notes Markdown et second cerveau, avec l’IA de son choix. Sur Windows, sur le 
 | Notes, sons, photos | Ton appareil et ton dépôt GitHub privé |
 | Clés | Coffre de Windows ; sur le web, chiffrés dans le navigateur, protection plus faible |
 | Passages utiles à une question | L’IA choisie, au moment de la demande |
+| Recherche de mise à jour (Windows) | GitHub, sans aucune donnée des notes |
 | Heures des rappels | Ton relais Cloudflare, si tu en installes un |
 
 Cortex n’a ni serveur, ni compte, ni mesure d’audience.

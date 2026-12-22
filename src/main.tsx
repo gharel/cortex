@@ -7,6 +7,7 @@ import { chargerPlan, chargerPropositions, executerPlan, lireCles, traiterDemand
 import { completerLiens } from './capture.ts';
 import { demarrer, direErreur, fichiers, pret } from './etat.ts';
 import { abonnerMaj, appliquerMaj, demarrerMaj, etatMaj } from './maj.ts';
+import { demarrerMajWindows } from './maj-windows.ts';
 import { pf } from './plateforme/index.ts';
 import { demarrerRappels } from './rappels.ts';
 import { transcrireEnAttente } from './transcription.ts';
@@ -34,7 +35,8 @@ setInterval(() => {
   void executerPlan().catch(direErreur);
 }, 60_000);
 
-// La nouvelle version s'applique quand l'application passe en arrière-plan, jamais pendant l'usage.
+if (pf.genre === 'windows' && import.meta.env.PROD) demarrerMajWindows();
+// Sur le web, la nouvelle version s'applique quand l'application passe en arrière-plan, jamais pendant l'usage.
 if (pf.genre === 'web' && import.meta.env.PROD) {
   abonnerMaj(() => {
     if (etatMaj() !== 'prete') return;

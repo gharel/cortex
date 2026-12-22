@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { propositions } from '../assistant.ts';
 import { voix } from '../capture.ts';
 import { avis, direErreur, lancerSynchro, ouvert, pret, relire, synchro } from '../etat.ts';
+import { installerMajWindows, majWindows } from '../maj-windows.ts';
 import { pf } from '../plateforme/index.ts';
 import { progres } from '../transcription.ts';
 import { Assistant } from './assistant.tsx';
@@ -171,6 +172,7 @@ export function App() {
           </header>
           <main>
             {voix.value.etat === 'cours' && ecran !== 'capture' && <button type="button" class="ui-btn ui-btn--outline bandeau" onClick={() => aller('capture/voix')}><Icone nom="mic" />Dictée en cours : y revenir</button>}
+            {majWindows.value.etat === 'prete' && <button type="button" class="ui-btn ui-btn--outline bandeau" onClick={() => void installerMajWindows()}><Icone nom="refresh-cw" />Cortex {majWindows.value.version} est prêt : redémarrer</button>}
             {progres.value && <p class="att bandeau" role="status">{progres.value}</p>}
             {!pret.value ? <p class="att">Lecture des notes…</p>
               : ecran === 'jour' ? <Jour /> : ecran === 'notes' ? <Notes /> : ecran === 'capture' ? <Capture /> : ecran === 'assistant' ? <Assistant /> : ecran === 'graphe' ? <Graphe /> : <Reglages />}

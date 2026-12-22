@@ -5,6 +5,7 @@ import { listerModeles, MOTEURS, nomModele, type IdMoteur, type Moteur } from '.
 import { estNote } from '../coeur/chemins.ts';
 import { boite, dire, direErreur, dossiers, DOSSIERS_NEUFS, fichiers, lancerSynchro, notes, ouvert, relire, synchro } from '../etat.ts';
 import { abonnerMaj, appliquerMaj, etatMaj, majOccupee, rechercherMaj, TEXTES_MAJ } from '../maj.ts';
+import { chercherMajWindows, installerMajWindows, majWindows } from '../maj-windows.ts';
 import { pf } from '../plateforme/index.ts';
 import { relier } from '../rappels.ts';
 import { regler, reglages, type Reglages as TReglages } from '../reglages.ts';
@@ -64,9 +65,12 @@ function UnMoteur({ m }: { m: Moteur }) {
 }
 
 function MiseAJour() {
-  const [etat, poser] = useState(etatMaj);
+  const [web, poser] = useState(etatMaj);
   useEffect(() => abonnerMaj(() => poser(etatMaj())), []);
-  return <div class="rang"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" aria-disabled={majOccupee(etat)} onClick={() => void (etat === 'prete' ? appliquerMaj() : rechercherMaj())}>{etat === 'prete' ? 'Mettre à jour' : 'Rechercher une mise à jour'}</button><span class="att" role="status">{TEXTES_MAJ[etat]}</span></div>;
+  const windows = pf.genre === 'windows';
+  const etat = windows ? majWindows.value.etat : web;
+  const [rechercher, appliquer] = windows ? [() => chercherMajWindows(true), installerMajWindows] : [rechercherMaj, appliquerMaj];
+  return <div class="rang"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" aria-disabled={majOccupee(etat)} onClick={() => void (etat === 'prete' ? appliquer() : rechercher())}>{etat === 'prete' ? (windows ? 'Redémarrer pour mettre à jour' : 'Mettre à jour') : 'Rechercher une mise à jour'}</button><span class="att" role="status">{TEXTES_MAJ[etat]}</span></div>;
 }
 
 function Coffre() {
@@ -139,7 +143,7 @@ function Dictee() {
 }
 const RACCOURCIS: [string, string][] = [['K', 'Chercher une note'], ['N', 'Nouvelle note'], ['E', 'Lire ou modifier la note ouverte'], ['B', 'Mettre en gras'], ['S', 'Enregistrer tout de suite (sinon, c’est automatique)']];
 const Raccourcis = () => <div class="ui-card"><h2>Raccourcis clavier</h2><dl class="props">{RACCOURCIS.map(([k, t]) => <><dt><kbd>{touche(k)}</kbd></dt><dd>{t}</dd></>)}</dl></div>;
-const Version = () => <div class="ui-card"><h2>Version</h2><p class="att">Cortex {__VERSION__}</p>{pf.genre === 'web' ? <MiseAJour /> : <p><button type="button" class="lien" onClick={() => pf.ouvrirLien('https://github.com/gharel/cortex/releases')}>Voir les versions</button></p>}</div>;
+const Version = () => <div class="ui-card"><h2>Version</h2><p class="att">Cortex {__VERSION__}</p><MiseAJour />{pf.genre === 'windows' && <p><button type="button" class="lien" onClick={() => pf.ouvrirLien('https://github.com/gharel/cortex/releases')}>Voir les versions</button></p>}</div>;
 
 const PARTIES: { id: string; nom: string; icone: NomIcone; etat: () => string; vue: () => ComponentChildren; clavier?: boolean }[] = [
   { id: 'notes', nom: 'Notes et synchro', icone: 'folder', vue: () => <Coffre />, etat: () => ({ non: 'Synchro non activée', cours: 'Synchronisation…', ok: 'Synchronisées', 'hors-ligne': 'Hors ligne', echec: 'La synchro a échoué' })[synchro.value.etat] },

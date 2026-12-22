@@ -20,10 +20,18 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "createUpdaterArtifacts": true,
     "publisher": "Cortex",
     "copyright": "Licence MIT",
     "shortDescription": "Notes Markdown et second cerveau",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
     "windows": { "nsis": { "installMode": "currentUser", "languages": ["French"] } }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENBNjM3RUU0QTYyMjA4MjIKUldRaUNDS201SDVqeXA3VzhLcmlJSEJWZ2JGVVpJeDdLZU5DWFExeEhsdkxsNlhlRE1ManRhalcK",
+      "endpoints": ["https://github.com/gharel/cortex/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
   }
 }

@@ -19,6 +19,8 @@ const traits = signal<Trait[]>([]);
 const photo = signal<File | null>(null);
 const legende = signal('');
 const lien = signal({ url: '', titre: '', texte: '' });
+/** Ce qu'un redémarrage perdrait ; le texte, lui, est gardé. */
+export const captureEnCours = (): boolean => voix.value.etat !== 'repos' || traits.value.length > 0 || Boolean(photo.value || lien.value.url);
 const poserTexte = (t: string) => {
   texte.value = t;
   try {

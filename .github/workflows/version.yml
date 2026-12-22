@@ -38,8 +38,16 @@ jobs:
           cargo test --locked --lib
       - name: Construire (sans chemin de la machine dans le programme)
         shell: pwsh
+        env:
+          # Signature des mises à jour : l'application refuse un installateur signé par une autre clé.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~ --remap-path-prefix=$PWD=cortex"
+          # Une fausse ancienne version d'abord, pour essayer la mise à jour vers la vraie.
+          npm run tauri build -- --config tests/windows/maj-essai.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Move-Item src-tauri/target/release/bundle/nsis/Cortex_0.0.1_x64-setup.exe ancien.exe
           npm run tauri build
       # Sur cette machine, WebView2 ignore WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS : on passe par la stratégie.
       - name: Ouvrir le port de pilotage
@@ -50,6 +58,9 @@ jobs:
           Set-ItemProperty $k 'cortex.exe' '--remote-debugging-port=9347 --mute-audio'
       - name: Essayer l'application construite
         run: node tests/windows/essai.mjs
+      - name: Essayer la mise à jour depuis une version installée
+        shell: pwsh
+        run: node tests/windows/maj.mjs ancien.exe "src-tauri/target/release/bundle/nsis/Cortex_${env:VERSION}_x64-setup.exe" $env:VERSION
       - name: Publier la version
         if: github.ref_type == 'tag'
         shell: pwsh
@@ -60,4 +71,13 @@ jobs:
           $t = (Get-Content CHANGELOG.md -Raw) -split '(?m)^## ' | Where-Object { $_.StartsWith("$env:VERSION ") }
           $corps = ($t -split "\n", 2)[1].Trim() + "`n`nInstallateur non signé : Windows peut afficher un avertissement au premier lancement.`n`nSHA-256 : ``$((Get-FileHash $f).Hash.ToLower())``"
           $corps | Out-File notes.md -Encoding utf8NoBOM
-          gh release create $env:GITHUB_REF_NAME --verify-tag --title "Cortex $env:VERSION" --notes-file notes.md $f
+          # Lu par les applications installées pour trouver la nouvelle version.
+          @{
+            version = $env:VERSION
+            pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            platforms = @{ 'windows-x86_64' = @{
+              signature = (Get-Content "$f.sig" -Raw).Trim()
+              url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:GITHUB_REF_NAME/$(Split-Path $f -Leaf)"
+            } }
+          } | ConvertTo-Json -Depth 5 | Out-File latest.json -Encoding utf8NoBOM
+          gh release create $env:GITHUB_REF_NAME --verify-tag --title "Cortex $env:VERSION" --notes-file notes.md $f latest.json

@@ -1,9 +1,11 @@
 //! Application Windows : dossier des notes, synchro par git, coffre à clés, zone de notification.
 
 mod coffre;
+mod mise_a_jour;
 mod synchro;
 
 use coffre::Fichier;
+use mise_a_jour::MiseAJour;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError, RwLock};
@@ -102,6 +104,28 @@ fn poser_secret(nom: String, valeur: String) -> Result<(), String> {
     }
 }
 
+#[tauri::command]
+async fn chercher_maj(app: AppHandle) -> Result<Option<String>, String> {
+    mise_a_jour::chercher(&app).await
+}
+#[tauri::command]
+async fn telecharger_maj(app: AppHandle) -> Result<(), String> {
+    mise_a_jour::telecharger(&app).await
+}
+/// Attend la fin d'une écriture ou d'une fusion git avant de quitter.
+#[tauri::command(async)]
+fn installer_maj(app: AppHandle, etat: State<'_, Etat>) -> Result<(), String> {
+    let _v = etat.verrou.lock().unwrap_or_else(PoisonError::into_inner);
+    mise_a_jour::installer(&app, true)
+}
+/// Une mise à jour prête s'installe au passage, sans rouvrir Cortex.
+fn tout_quitter(app: &AppHandle) {
+    let etat = app.state::<Etat>();
+    let _v = etat.verrou.lock().unwrap_or_else(PoisonError::into_inner);
+    let _ = mise_a_jour::installer(app, false);
+    app.exit(0);
+}
+
 fn montrer(app: &AppHandle) {
     if let Some(f) = app.get_webview_window("principale") {
         let _ = f.show();
@@ -118,7 +142,9 @@ pub fn lancer() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Etat::default())
+        .manage(MiseAJour::default())
         .setup(|app| {
             if let Ok(d) = fs::read_to_string(memoire(app.handle())?) {
                 let d = PathBuf::from(d.trim());
@@ -132,7 +158,15 @@ pub fn lancer() {
                 .tooltip("Cortex")
                 .menu(&Menu::with_items(app, &[&ouvrir, &quitter])?)
                 .show_menu_on_left_click(false)
-                .on_menu_event(|app, e| if e.id() == "quitter" { app.exit(0) } else { montrer(app) })
+                .on_menu_event(|app, e| {
+                    if e.id() == "quitter" {
+                        // Hors du fil de la fenêtre : une écriture en cours peut faire attendre.
+                        let app = app.clone();
+                        std::thread::spawn(move || tout_quitter(&app));
+                    } else {
+                        montrer(app);
+                    }
+                })
                 .on_tray_icon_event(|t, e| {
                     if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
                         montrer(t.app_handle());
@@ -152,7 +186,8 @@ pub fn lancer() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            dossier, ouvrir_dossier, creer_dossier, lister, lire, ecrire, supprimer, synchro_reglee, synchroniser, secret, poser_secret
+            dossier, ouvrir_dossier, creer_dossier, lister, lire, ecrire, supprimer, synchro_reglee, synchroniser, secret, poser_secret,
+            chercher_maj, telecharger_maj, installer_maj
         ])
         .run(tauri::generate_context!())
         .expect("Cortex n'a pas pu démarrer");

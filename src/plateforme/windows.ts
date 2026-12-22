@@ -33,4 +33,9 @@ export const windows: Plateforme = {
   },
   permissionNotifier: async () => (await isPermissionGranted()) || (await requestPermission()) === 'granted',
   ouvrirLien: (u) => void openUrl(u),
+  maj: {
+    chercher: () => invoke<string | null>('chercher_maj'),
+    telecharger: () => invoke('telecharger_maj'),
+    installer: () => invoke('installer_maj'),
+  },
 };

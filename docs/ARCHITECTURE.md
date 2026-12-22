@@ -49,6 +49,12 @@ Windows applique les mêmes règles avec la commande `git` (`src-tauri/src/synch
 - Une proposition acceptée est fusionnée avec la note si elle a changé entre-temps.
 - Seules les notes réellement fournies au modèle peuvent être citées comme sources.
 
+## Mise à jour sur Windows
+
+Au lancement puis toutes les six heures, l’application lit `latest.json` dans la dernière version publiée sur GitHub et télécharge l’installateur. Elle l’installe quand l’utilisateur redémarre Cortex depuis le bandeau, ou quand il le quitte. Le greffon de Tauri refuse un installateur qui n’est pas signé par la clé de Cortex, dont la partie publique est dans `tauri.conf.json`. La fenêtre ne choisit ni l’adresse ni le fichier (`src-tauri/src/mise_a_jour.rs`).
+
+La clé privée n’est que dans les secrets GitHub du dépôt et dans une sauvegarde hors du dépôt. Si elle est perdue, chaque poste devra réinstaller Cortex à la main une fois.
+
 ## Limites
 
 1. **Modèle local depuis un téléphone** : une page HTTPS ne peut pas appeler le PC. La demande passe par la synchro et attend que l’application Windows soit ouverte.
@@ -56,4 +62,4 @@ Windows applique les mêmes règles avec la commande `git` (`src-tauri/src/synch
 3. **Rappels, application fermée** : il faut le [relais](RELAIS.md). Sur Windows, Cortex reste près de l’horloge quand on ferme sa fenêtre.
 4. **Médias** : git garde tout. Au-delà de quelques centaines de mégaoctets de sons et de photos, la synchro ralentit.
 5. **Renommer** en changeant seulement la casse n’est pas possible sous Windows.
-6. **Installateur non signé**, sans mise à jour automatique sur Windows.
+6. **Installateur non signé** par un certificat Windows : un avertissement peut s’afficher à la première installation.
