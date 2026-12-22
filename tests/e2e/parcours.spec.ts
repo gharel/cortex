@@ -202,6 +202,7 @@ test('barre de mise en forme, suppression annulable, nouvelle note dans le dossi
   await g.brancher(context);
   await relier(page, 'PC');
   await aller(page, note('20 RESOURCES/Huiler.md'));
+  await expect(page.getByRole('button', { name: 'Modifier', exact: true })).toBeVisible();
   await page.keyboard.press('Control+e');
   await expect(page.locator('.cm-content')).toBeFocused();
   await page.keyboard.press('Control+End');

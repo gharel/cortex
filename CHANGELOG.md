@@ -1,5 +1,9 @@
 # Versions
 
+## 0.2.1 (22 décembre 2026)
+
+- **Confidentialité** : la page web demande aux moteurs de recherche et aux robots d’IA de ne pas l’indexer. Rien ne change dans l’application Windows.
+
 ## 0.2.0 (16 décembre 2026)
 
 - **Tâches** : celles sans date restent visibles. Touche une tâche pour la reporter, la modifier ou la supprimer, avec retour possible.
