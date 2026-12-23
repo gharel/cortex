@@ -11,8 +11,8 @@ export class ErreurGitHub extends Error {
 }
 const MESSAGES: Record<number, string> = {
   401: 'GitHub refuse la clé : elle est fausse ou expirée.',
-  403: 'GitHub refuse l’accès : la clé doit avoir le droit « Contents : Read and write ».',
-  404: 'Dépôt ou branche introuvable avec cette clé.',
+  403: 'GitHub refuse l’accès : il faut le droit « Contents : Read and write » sur ce dépôt.',
+  404: 'Dépôt ou branche introuvable avec cet accès.',
   409: 'Le dépôt est vide : ajoute-lui un premier fichier (README) sur GitHub.',
   429: 'GitHub limite les requêtes : nouvel essai plus tard.',
 };
@@ -27,6 +27,26 @@ export async function depotsPrives(jeton: string, f: typeof fetch = (...a) => fe
   const r = await f('https://api.github.com/user/repos?per_page=100&sort=created', { cache: 'no-store', headers: entetes(jeton) });
   if (!r.ok) throw new ErreurGitHub(r.status, MESSAGES[r.status] ?? `GitHub répond ${r.status}.`);
   return ((await r.json()) as { full_name: string; private: boolean }[]).filter((x) => x.private).map((x) => x.full_name);
+}
+/** Compte et dépôts privés ouverts à Cortex par une connexion, le plus récemment modifié d'abord. */
+export interface Ouverts {
+  compte: string;
+  numero: number;
+  depots: { nom: string; modifie: string }[];
+  /** Des dépôts publics sont ouverts : Cortex ne les propose pas, tout le monde lirait les notes. */
+  publics: boolean;
+}
+export async function depotsOuverts(jeton: string, f: typeof fetch = (...a) => fetch(...a)): Promise<Ouverts> {
+  const lire = async <T>(u: string): Promise<T> => {
+    const r = await f(`https://api.github.com${u}`, { cache: 'no-store', headers: entetes(jeton) });
+    if (!r.ok) throw new ErreurGitHub(r.status, MESSAGES[r.status] ?? `GitHub répond ${r.status}.`);
+    return r.json() as Promise<T>;
+  };
+  type Lu = { full_name: string; private: boolean; pushed_at: string | null; permissions?: { push?: boolean } };
+  const [moi, { installations }] = await Promise.all([lire<{ login: string; id: number }>('/user'), lire<{ installations: { id: number }[] }>('/user/installations?per_page=100')]);
+  const tous = (await Promise.all(installations.map(async (i) => (await lire<{ repositories: Lu[] }>(`/user/installations/${i.id}/repositories?per_page=100`)).repositories))).flat().filter((x) => x.permissions?.push !== false);
+  const depots = tous.filter((x) => x.private).map((x) => ({ nom: x.full_name, modifie: x.pushed_at ?? '' })).sort((a, b) => b.modifie.localeCompare(a.modifie));
+  return { compte: moi.login, numero: moi.id, depots, publics: tous.length > depots.length };
 }
 /** Rend la branche à utiliser. Un dépôt tout juste créé est vide : il reçoit un premier fichier. */
 export async function preparerDepot(nom: string, jeton: string, f: typeof fetch = (...a) => fetch(...a)): Promise<string> {

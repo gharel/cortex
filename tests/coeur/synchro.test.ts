@@ -93,7 +93,7 @@ class FauxLocal implements Local {
     return o && versTexte(o);
   }
 }
-const D = new Date('2026-12-16T09:00:00Z');
+const D = new Date(2026, 11, 16, 9); // heure de l'appareil
 async function deux() {
   const d = new FauxDepot();
   const a = new FauxLocal();
@@ -209,5 +209,5 @@ describe('synchro', () => {
       }),
       { numRuns: 300 },
     );
-  });
+  }, 30_000); // 300 tirages : plus de 5 s sur un poste chargé
 });

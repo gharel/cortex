@@ -2,6 +2,7 @@
 //! et en cas de conflit la version distante reste en place, celle du PC est gardée à côté.
 
 use crate::coffre::{libre, remplacer};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -14,8 +15,39 @@ pub struct Bilan {
     pub conflits: Vec<String>,
 }
 
+/// Jeton de la connexion GitHub ; vide, git se sert de l'accès déjà réglé sur le PC.
+#[derive(Clone, Copy)]
+pub struct Acces<'a>(&'a str);
+impl<'a> Acces<'a> {
+    pub fn du_pc() -> Self {
+        Acces("")
+    }
+    pub fn lire(jeton: &'a str) -> Result<Self, String> {
+        let bon = jeton.len() < 2000 && jeton.chars().all(|c| c.is_ascii_alphanumeric() || "_-.".contains(c));
+        bon.then_some(Acces(jeton)).ok_or_else(|| "Jeton illisible.".into())
+    }
+}
+/// Début du message que l'interface reconnaît pour renouveler le jeton.
+const REFUS: &str = "Accès refusé par GitHub";
+fn echec_reseau(debut: &str, stderr: &[u8], acces: Acces) -> String {
+    let e = texte(stderr);
+    let refuse = ["Authentication failed", "could not read Username", "could not read Password", "Invalid username"].iter().any(|x| e.contains(x));
+    if refuse && !acces.0.is_empty() { format!("{REFUS} : {e}") } else { format!("{debut} : {e}") }
+}
+
 fn git(racine: &Path, args: &[&str]) -> Result<Output, String> {
+    git_par(racine, args, Acces::du_pc())
+}
+fn git_par(racine: &Path, args: &[&str], acces: Acces) -> Result<Output, String> {
     let mut c = Command::new("git");
+    if !acces.0.is_empty() {
+        // Par l'environnement : le jeton n'apparaît ni dans la liste des programmes, ni dans la configuration du dépôt.
+        // Il ne part que vers github.com, et le gestionnaire d'identifiants du PC est laissé de côté.
+        let entete = format!("Authorization: Basic {}", STANDARD.encode(format!("x-access-token:{}", acces.0)));
+        for (k, v) in [("COUNT", "2"), ("KEY_0", "credential.helper"), ("VALUE_0", ""), ("KEY_1", "http.https://github.com/.extraheader"), ("VALUE_1", &entete)] {
+            c.env(format!("GIT_CONFIG_{k}"), v);
+        }
+    }
     c.current_dir(racine)
         // Un réseau bloqué abandonne au bout de 30 s. Sans suivi des renommages, rien n'est déplacé par supposition.
         .args(["-c", "core.quotepath=false", "-c", "http.lowSpeedLimit=500", "-c", "http.lowSpeedTime=30", "-c", "merge.renames=false"])
@@ -94,8 +126,81 @@ fn amont(racine: &Path) -> Option<Amont> {
     let branche = reussir(racine, &["config", &format!("branch.{b}.merge")]).ok()?;
     Some(Amont { distant, branche })
 }
-pub fn reglee(racine: &Path) -> bool {
-    amont(racine).is_some()
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct Relie {
+    /// « compte/nom » sur GitHub, vide ailleurs.
+    pub depot: String,
+    /// Relié par Cortex : la synchro se sert de la connexion, pas de l'accès du PC.
+    pub connexion: bool,
+}
+pub fn relie(racine: &Path) -> Option<Relie> {
+    let a = amont(racine)?;
+    let url = reussir(racine, &["config", "--get", &format!("remote.{}.url", a.distant)]).unwrap_or_default();
+    let depot = ["https://github.com/", "git@github.com:", "ssh://git@github.com/"].iter().find_map(|d| url.strip_prefix(d)).map(|r| r.trim_end_matches('/').trim_end_matches(".git").to_string());
+    Some(Relie { depot: depot.unwrap_or_default(), connexion: reussir(racine, &["config", "--local", "--get", "cortex.connexion"]).is_ok_and(|v| v == "true") })
+}
+pub fn present() -> bool {
+    git(&std::env::temp_dir(), &["--version"]).is_ok_and(|o| o.status.success())
+}
+
+/// Marque, dans `.git`, d'une récupération qui n'est pas finie.
+const ESSAI: &str = "cortex-en-cours";
+/// Récupère un dépôt dans `racine`, ou y relie les notes qui s'y trouvent déjà : elles sont ajoutées à côté de celles du
+/// dépôt, et un même nom au contenu différent donne deux fichiers. En cas d'échec, le dossier redevient ordinaire.
+pub fn relier(racine: &Path, url: &str, branche: &str, auteur: (&str, &str), appareil: &str, quand: &str, acces: Acces) -> Result<Bilan, String> {
+    let depot = racine.join(".git");
+    // Cortex fermé pendant une récupération : ce `.git` inachevé est le sien, on repart de zéro. Les notes restent en place.
+    if depot.is_dir() && depot.join(ESSAI).is_file() {
+        std::fs::remove_dir_all(&depot).map_err(|e| format!("La récupération précédente n'a pas pu être reprise : {e}"))?;
+    }
+    if depot.exists() {
+        return Err("Ce dossier est déjà un dépôt git : choisis-en un autre.".into());
+    }
+    std::fs::create_dir_all(racine).map_err(|e| format!("Le dossier n'a pas pu être créé : {e}"))?;
+    let vide = std::fs::read_dir(racine).map_err(|e| e.to_string())?.next().is_none();
+    let faire = || -> Result<Bilan, String> {
+        reussir(racine, &["init", "-q", "-b", branche])?;
+        std::fs::write(depot.join(ESSAI), "").map_err(|e| e.to_string())?;
+        for (k, v) in [("user.name", auteur.0), ("user.email", auteur.1)] {
+            // L'identité déjà réglée sur le PC est gardée.
+            if !v.is_empty() && !git(racine, &["config", "--get", k])?.status.success() {
+                reussir(racine, &["config", "--local", k, v])?;
+            }
+        }
+        reussir(racine, &["config", "--local", "core.longpaths", "true"])?;
+        reussir(racine, &["remote", "add", "origin", url])?;
+        let f = git_par(racine, &["fetch", "-q", "origin"], acces)?;
+        if !f.status.success() {
+            return Err(echec_reseau("Le dépôt est injoignable", &f.stderr, acces));
+        }
+        let suivi = format!("origin/{branche}");
+        let mut bilan = Bilan::default();
+        if vide {
+            reussir(racine, &["checkout", "-q", "-B", branche, "--track", &suivi])?;
+        } else {
+            enregistrer(racine, appareil)?;
+            if git(racine, &["rev-parse", "-q", "--verify", "HEAD"])?.status.success() {
+                reussir(racine, &["branch", "-q", &format!("--set-upstream-to={suivi}")])?;
+                bilan.conflits = fusionner(racine, appareil, quand, &["--allow-unrelated-histories"]).inspect_err(|_| {
+                    let _ = git(racine, &["merge", "--abort"]);
+                })?;
+            } else {
+                // Rien à envoyer (dossiers cachés seulement).
+                reussir(racine, &["checkout", "-q", "-B", branche, "--track", &suivi])?;
+            }
+        }
+        reussir(racine, &["config", "--local", "cortex.connexion", "true"])?;
+        bilan.recus = reussir(racine, &["ls-files"])?.lines().count();
+        std::fs::remove_file(depot.join(ESSAI)).map_err(|e| e.to_string())?;
+        Ok(bilan)
+    };
+    faire().inspect_err(|_| {
+        // Ce `.git` vient d'être créé ici : les notes, elles, ne sont pas touchées.
+        let _ = std::fs::remove_dir_all(&depot);
+        if vide {
+            let _ = std::fs::remove_dir(racine);
+        }
+    })
 }
 
 fn enregistrer(racine: &Path, appareil: &str) -> Result<(), String> {
@@ -111,8 +216,8 @@ fn enregistrer(racine: &Path, appareil: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn fusionner(racine: &Path, appareil: &str, quand: &str) -> Result<Vec<String>, String> {
-    let o = git(racine, &["merge", "--no-edit", "-q", "@{upstream}"])?;
+fn fusionner(racine: &Path, appareil: &str, quand: &str, options: &[&str]) -> Result<Vec<String>, String> {
+    let o = git(racine, &[&["merge", "--no-edit", "-q"], options, &["@{upstream}"]].concat())?;
     if o.status.success() {
         return Ok(Vec::new());
     }
@@ -159,10 +264,15 @@ fn nombre(racine: &Path, plage: &str) -> Result<usize, String> {
     Ok(reussir(racine, &["diff", "--name-only", plage])?.lines().count())
 }
 
-pub fn synchroniser(racine: &Path, verrou: &Mutex<()>, appareil: &str, quand: &str) -> Result<Bilan, String> {
+/// Nom d'appareil utilisable dans un nom de fichier.
+pub fn nettoyer(appareil: &str) -> String {
+    let a: String = appareil.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(40).collect();
+    if a.trim().is_empty() { "PC".into() } else { a.trim().into() }
+}
+
+pub fn synchroniser(racine: &Path, verrou: &Mutex<()>, appareil: &str, quand: &str, acces: Acces) -> Result<Bilan, String> {
     let a = amont(racine).ok_or("Ce dossier n'est pas relié à un dépôt git.")?;
-    let appareil: String = appareil.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(40).collect();
-    let appareil = if appareil.trim().is_empty() { "PC" } else { appareil.trim() };
+    let appareil = &nettoyer(appareil);
     for m in ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"] {
         if racine.join(reussir(racine, &["rev-parse", "--git-path", m])?).exists() {
             return Err("Une fusion git est déjà en cours dans ce dossier : termine-la d'abord.".into());
@@ -171,16 +281,16 @@ pub fn synchroniser(racine: &Path, verrou: &Mutex<()>, appareil: &str, quand: &s
     let mut bilan = Bilan::default();
     for _ in 0..5 {
         // Le réseau se passe du verrou : on peut continuer à écrire pendant ce temps.
-        let f = git(racine, &["fetch", "-q", &a.distant])?;
+        let f = git_par(racine, &["fetch", "-q", &a.distant], acces)?;
         if !f.status.success() {
-            return Err(format!("Le dépôt est injoignable : {}", texte(&f.stderr)));
+            return Err(echec_reseau("Le dépôt est injoignable", &f.stderr, acces));
         }
         let envoi = {
             let _v = verrou.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             enregistrer(racine, appareil)?;
             let avant = reussir(racine, &["rev-parse", "HEAD"])?;
             if reussir(racine, &["rev-list", "--count", "HEAD..@{upstream}"])? != "0" {
-                match fusionner(racine, appareil, quand) {
+                match fusionner(racine, appareil, quand, &[]) {
                     Ok(c) => bilan.conflits.extend(c),
                     Err(e) => {
                         // Retour à l'état d'avant la fusion ; tout est déjà enregistré dans un commit.
@@ -196,14 +306,14 @@ pub fn synchroniser(racine: &Path, verrou: &Mutex<()>, appareil: &str, quand: &s
             return Ok(bilan);
         }
         let n = nombre(racine, "@{upstream}..HEAD")?;
-        let p = git(racine, &["push", "-q", &a.distant, &format!("HEAD:{}", a.branche)])?;
+        let p = git_par(racine, &["push", "-q", &a.distant, &format!("HEAD:{}", a.branche)], acces)?;
         if p.status.success() {
             bilan.envoyes += n;
             return Ok(bilan);
         }
         let e = texte(&p.stderr);
         if !["rejected", "fetch first", "non-fast-forward", "cannot lock ref"].iter().any(|x| e.contains(x)) {
-            return Err(format!("L'envoi a échoué : {e}"));
+            return Err(echec_reseau("L'envoi a échoué", &p.stderr, acces));
         }
     }
     Err("Trop de modifications en même temps : nouvel essai au prochain passage.".into())
@@ -242,7 +352,7 @@ mod tests {
         Banc { a: p.join("a"), b: p.join("b"), _d: d }
     }
     fn s(r: &Path, n: &str) -> Bilan {
-        synchroniser(r, &Mutex::new(()), n, "2026-12-16 0900").unwrap()
+        synchroniser(r, &Mutex::new(()), n, "2026-12-16 0900", Acces::du_pc()).unwrap()
     }
     fn l(r: &Path, c: &str) -> String {
         fs::read_to_string(r.join(c)).unwrap().replace("\r\n", "\n")
@@ -321,7 +431,79 @@ mod tests {
         let k = banc();
         let sous = k.a.join("sous");
         fs::create_dir(&sous).unwrap();
-        assert!(reglee(&k.a) && !reglee(&sous));
-        assert!(!reglee(tempfile::tempdir().unwrap().path()));
+        assert!(relie(&k.a).is_some() && relie(&sous).is_none());
+        assert!(relie(tempfile::tempdir().unwrap().path()).is_none());
+    }
+    const MOI: (&str, &str) = ("essai", "1+essai@users.noreply.github.com");
+    fn r(racine: &Path, k: &Banc) -> Result<Bilan, String> {
+        relier(racine, &k.a.with_file_name("depot").to_string_lossy(), "main", MOI, "PC", "2026-12-16 0900", Acces::du_pc())
+    }
+    #[test]
+    fn recupere_un_depot_dans_un_dossier_neuf_puis_synchronise() {
+        let k = banc();
+        let c = k.a.with_file_name("neuf").join("notes");
+        assert_eq!(r(&c, &k).unwrap().recus, 2);
+        assert_eq!(l(&c, "s.md"), "s\n");
+        assert_eq!(relie(&c), Some(Relie { depot: String::new(), connexion: true }));
+        fs::write(c.join("n.md"), "neuf\n").unwrap();
+        s(&c, "PC");
+        s(&k.a, "A");
+        assert_eq!(l(&k.a, "n.md"), "neuf\n");
+        assert!(r(&c, &k).is_err() && c.join(".git").exists());
+    }
+    #[test]
+    fn relie_un_dossier_de_notes_sans_rien_perdre() {
+        let k = banc();
+        let c = k.a.with_file_name("carnet");
+        fs::create_dir_all(c.join(".obsidian")).unwrap();
+        fs::write(c.join(".obsidian/cle.json"), "secret").unwrap();
+        fs::write(c.join("s.md"), "autre\n").unwrap();
+        fs::write(c.join("é.md"), "à moi\n").unwrap();
+        assert_eq!(r(&c, &k).unwrap().conflits, ["s (conflit, PC, 2026-12-16 0900).md"]);
+        s(&c, "PC");
+        s(&k.a, "A");
+        for d in [&c, &k.a] {
+            assert_eq!(l(d, "s.md"), "s\n");
+            assert_eq!(l(d, "s (conflit, PC, 2026-12-16 0900).md"), "autre\n");
+            assert_eq!(l(d, "é.md"), "à moi\n");
+            assert!(d.join("n.md").exists());
+        }
+        assert!(c.join(".obsidian/cle.json").exists() && !k.a.join(".obsidian").exists());
+    }
+    #[test]
+    fn reprend_une_recuperation_interrompue_mais_pas_un_depot_etranger() {
+        let k = banc();
+        let c = k.a.with_file_name("coupe");
+        fs::create_dir(&c).unwrap();
+        fs::write(c.join("s.md"), "s\n").unwrap();
+        reussir(&c, &["init", "-q"]).unwrap();
+        assert!(r(&c, &k).unwrap_err().contains("déjà un dépôt git") && c.join(".git").exists());
+        fs::write(c.join(".git").join(ESSAI), "").unwrap();
+        assert!(r(&c, &k).unwrap().conflits.is_empty());
+        assert!(!c.join(".git").join(ESSAI).exists() && c.join("n.md").exists());
+    }
+    #[test]
+    fn un_depot_injoignable_laisse_le_dossier_intact() {
+        let k = banc();
+        let [c, neuf] = ["carnet", "jamais"].map(|n| k.a.with_file_name(n));
+        fs::create_dir(&c).unwrap();
+        fs::write(c.join("a.md"), "a\n").unwrap();
+        for d in [&c, &neuf] {
+            assert!(relier(d, &k.a.with_file_name("absent").to_string_lossy(), "main", MOI, "PC", "x", Acces::du_pc()).unwrap_err().contains("injoignable"));
+        }
+        assert_eq!(fs::read_dir(&c).unwrap().count(), 1);
+        assert!(!neuf.exists());
+    }
+    #[test]
+    fn le_jeton_passe_par_l_environnement_et_vers_github_seulement() {
+        let k = banc();
+        let a = Acces::lire("ghu_Essai123").unwrap();
+        let v = |u: &str| texte(&git_par(&k.a, &["config", "--get-urlmatch", "http.extraheader", u], a).unwrap().stdout);
+        assert_eq!(v("https://github.com/moi/notes"), format!("Authorization: Basic {}", STANDARD.encode("x-access-token:ghu_Essai123")));
+        assert_eq!(v("https://github.com.exemple.invalid/moi/notes"), "");
+        assert!(!fs::read_to_string(k.a.join(".git/config")).unwrap().contains("Basic"));
+        assert!(Acces::lire("a\nb").is_err());
+        assert!(echec_reseau("x", b"fatal: Authentication failed for", a).starts_with(REFUS));
+        assert!(!echec_reseau("x", b"fatal: Authentication failed for", Acces::du_pc()).starts_with(REFUS));
     }
 }

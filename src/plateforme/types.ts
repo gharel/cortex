@@ -22,6 +22,18 @@ export interface Plateforme {
   /** Supprime définitivement le contenu de `.trash`. */
   viderCorbeille(): Promise<void>;
   synchroReglee(): Promise<boolean>;
+  /** Windows : récupérer un dépôt dans un dossier, ou y relier un dossier de notes. */
+  depot?: {
+    /** Git est installé sur ce PC. */
+    git(): Promise<boolean>;
+    /** Dépôt du dossier ouvert ; `connexion` s'il a été relié par Cortex, et non par l'accès git du PC. */
+    relie(): Promise<{ depot: string; connexion: boolean } | null>;
+    /** Dossier libre où récupérer un dépôt, dans `parent` ou dans les Documents. */
+    proposer(nom: string, parent?: string): Promise<string>;
+    choisirParent(): Promise<string | null>;
+    /** Récupère le dépôt dans ce dossier. S'il contient déjà des notes, elles sont ajoutées au dépôt. Puis l'ouvre. */
+    relier(dossier: string, depot: string, branche: string, appareil: string): Promise<Bilan>;
+  };
   synchroniser(appareil: string): Promise<Bilan>;
   /** États passés d'un fichier dans le dépôt, du plus récent au plus ancien ; null sans dépôt. `suite` reprend où on s'est arrêté. */
   histoire(chemin: string, suite: Suite | null): Promise<{ passes: Passe[]; suite: Suite | null } | null>;

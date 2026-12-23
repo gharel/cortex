@@ -2,6 +2,7 @@
 import { computed, effect, signal } from '@preact/signals';
 import MiniSearch from 'minisearch';
 import { cheminConflit, cheminLibre, dossierDe, estNote, ignore, joindre, nomDe, nomFichier } from './coeur/chemins.ts';
+import { ConnexionFinie } from './coeur/connexion.ts';
 import { fusionner } from './coeur/fusion.ts';
 import { analyser, indexer, type Note, type Tache } from './coeur/md.ts';
 import { empreinte, versOctets, versTexte } from './coeur/octets.ts';
@@ -402,7 +403,7 @@ export const ecrireJson = (chemin: string, v: unknown): Promise<void> =>
   });
 
 // ---------- Synchro ----------
-export type EtatSynchro = { etat: 'non' | 'cours' | 'ok' | 'hors-ligne' | 'echec'; quand?: Date; message?: string };
+export type EtatSynchro = { etat: 'non' | 'cours' | 'ok' | 'hors-ligne' | 'echec'; quand?: Date; message?: string; reconnecter?: boolean };
 export const synchro = signal<EtatSynchro>({ etat: 'non' });
 /** Fonctions à appeler avant de synchroniser, pour enregistrer une saisie en cours. */
 export const avantSynchro = new Set<() => Promise<unknown>>();
@@ -421,7 +422,7 @@ export function lancerSynchro(): Promise<void> {
     try {
       if (!ouvert.value || !(await pf.synchroReglee())) return void (synchro.value = { etat: 'non' });
       if (!navigator.onLine) return void (synchro.value = { ...synchro.value, etat: 'hors-ligne' });
-      synchro.value = { ...synchro.value, etat: 'cours' };
+      synchro.value = { ...synchro.value, etat: 'cours', reconnecter: false };
       for (const f of avantSynchro) await f();
       await enFile(async () => {}); // écritures déjà demandées
       // Sur le web, chaque écriture est déjà protégée par son empreinte : inutile de bloquer la saisie pendant le réseau.
@@ -431,7 +432,7 @@ export function lancerSynchro(): Promise<void> {
       synchro.value = { etat: 'ok', quand: new Date() };
       if (b.conflits.length) dire(`${b.conflits.length > 1 ? `${b.conflits.length} notes ont` : 'Une note a'} changé au même endroit sur deux appareils : les deux versions sont gardées.`, { action: { nom: 'Voir', faire: () => void (location.hash = `note/${encodeURIComponent(b.conflits[0]!)}`) } });
     } catch (e) {
-      synchro.value = { ...synchro.value, etat: navigator.onLine ? 'echec' : 'hors-ligne', message: e instanceof Error ? e.message : String(e) };
+      synchro.value = { ...synchro.value, etat: navigator.onLine ? 'echec' : 'hors-ligne', message: e instanceof Error ? e.message : String(e), reconnecter: e instanceof ConnexionFinie };
     } finally {
       enCours = null;
       if (encore) {

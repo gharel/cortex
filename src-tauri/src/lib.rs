@@ -9,7 +9,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use coffre::Fichier;
 use mise_a_jour::MiseAJour;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError, RwLock};
 use synchro::Bilan;
 use tauri::menu::{Menu, MenuItem};
@@ -98,13 +98,64 @@ fn vider_corbeille(etat: State<'_, Etat>) -> Result<(), String> {
     coffre::vider(&etat.racine()?)
 }
 #[tauri::command(async)]
-fn synchro_reglee(etat: State<'_, Etat>) -> bool {
-    etat.racine().is_ok_and(|r| synchro::reglee(&r))
+fn depot_relie(etat: State<'_, Etat>) -> Option<synchro::Relie> {
+    etat.racine().ok().and_then(|r| synchro::relie(&r))
 }
 #[tauri::command(async)]
-fn synchroniser(etat: State<'_, Etat>, appareil: String, quand: String) -> Result<Bilan, String> {
-    let quand: String = quand.chars().filter(|c| c.is_ascii_digit() || " -".contains(*c)).take(20).collect();
-    synchro::synchroniser(&etat.racine()?, &etat.verrou, &appareil, &quand)
+fn git_present() -> bool {
+    synchro::present()
+}
+/// Un dossier encore libre pour récupérer un dépôt : « notes », puis « notes 2 ».
+fn dossier_libre(parent: &Path, nom: &str) -> PathBuf {
+    let propre: String = nom.chars().filter(|c| c.is_alphanumeric() || " -_.".contains(*c)).take(80).collect();
+    let propre = propre.trim_matches(['.', ' ']);
+    let nom = if propre.is_empty() { "Cortex" } else { propre };
+    let pris = |d: &PathBuf| fs::read_dir(d).map_or(d.exists(), |mut l| l.next().is_some());
+    (1..).map(|i| parent.join(if i == 1 { nom.to_string() } else { format!("{nom} {i}") })).find(|d| !pris(d)).unwrap_or_else(|| parent.join(nom))
+}
+#[tauri::command(async)]
+fn proposer_dossier(app: AppHandle, nom: String, parent: Option<String>) -> Result<String, String> {
+    let parent = match (parent, portable::donnees()) {
+        (Some(p), _) => PathBuf::from(p),
+        (None, Some(d)) => portable::a_ouvrir(d, ""),
+        (None, None) => app.path().document_dir().map_err(|e| e.to_string())?,
+    };
+    if !parent.is_absolute() || !parent.is_dir() {
+        return Err("Ce dossier n'existe pas.".into());
+    }
+    Ok(dossier_libre(&parent, &nom).display().to_string())
+}
+#[derive(serde::Deserialize)]
+struct Auteur {
+    nom: String,
+    adresse: String,
+}
+/// « compte/nom » et branche, tels que GitHub les écrit : rien qui puisse passer pour une option de git.
+fn depot_sur(depot: &str, branche: &str) -> bool {
+    let mot = |m: &str| !m.is_empty() && !m.starts_with(['-', '.']) && m.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
+    depot.split('/').count() == 2 && depot.split('/').all(mot) && !branche.starts_with('-') && !branche.is_empty() && !branche.contains(|c: char| c.is_whitespace() || c.is_control() || "~^:?*[\\".contains(c)) && !branche.contains("..")
+}
+#[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
+fn relier_dossier(app: AppHandle, etat: State<'_, Etat>, dossier: String, depot: String, branche: String, auteur: Auteur, appareil: String, quand: String, jeton: String) -> Result<Bilan, String> {
+    let d = PathBuf::from(&dossier);
+    if !d.is_absolute() || !depot_sur(&depot, &branche) {
+        return Err("Dossier ou dépôt illisible.".into());
+    }
+    let bilan = {
+        let _v = etat.verrou.lock().unwrap_or_else(PoisonError::into_inner);
+        let (appareil, quand) = (synchro::nettoyer(&appareil), date_sure(&quand));
+        synchro::relier(&d, &format!("https://github.com/{depot}.git"), &branche, (&auteur.nom, &auteur.adresse), &appareil, &quand, synchro::Acces::lire(&jeton)?)?
+    };
+    ouvrir_dossier(app, etat, dossier)?;
+    Ok(bilan)
+}
+fn date_sure(quand: &str) -> String {
+    quand.chars().filter(|c| c.is_ascii_digit() || " -".contains(*c)).take(20).collect()
+}
+#[tauri::command(async)]
+fn synchroniser(etat: State<'_, Etat>, appareil: String, quand: String, jeton: String) -> Result<Bilan, String> {
+    synchro::synchroniser(&etat.racine()?, &etat.verrou, &appareil, &date_sure(&quand), synchro::Acces::lire(&jeton)?)
 }
 
 #[tauri::command(async)]
@@ -120,7 +171,7 @@ fn lire_passe(etat: State<'_, Etat>, commit: String, chemin: String) -> Result<O
 
 /// Clés gardées dans le gestionnaire d'identification de Windows.
 fn entree(nom: &str) -> Result<keyring::Entry, String> {
-    if !["claude", "openai", "lmstudio", "unsloth", "relais"].contains(&nom) {
+    if !["claude", "openai", "lmstudio", "unsloth", "relais", "connexion", "connexion-attente"].contains(&nom) {
         return Err("Clé inconnue.".into());
     }
     keyring::Entry::new("io.github.gharel.cortex", nom).map_err(|e| e.to_string())
@@ -238,9 +289,29 @@ pub fn lancer() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            est_portable, dossier, ouvrir_dossier, creer_dossier, lister, lire, ecrire, supprimer, corbeille, restaurer, vider_corbeille, synchro_reglee, synchroniser, histoire, lire_passe,
+            est_portable, dossier, ouvrir_dossier, creer_dossier, lister, lire, ecrire, supprimer, corbeille, restaurer, vider_corbeille, depot_relie, git_present, proposer_dossier, relier_dossier, synchroniser, histoire, lire_passe,
             secret, poser_secret, chercher_maj, telecharger_maj, installer_maj
         ])
         .run(contexte)
         .expect("Cortex n'a pas pu démarrer");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn propose_un_dossier_libre_et_refuse_un_depot_douteux() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(dossier_libre(d.path(), "notes"), d.path().join("notes"));
+        fs::create_dir(d.path().join("notes")).unwrap();
+        assert_eq!(dossier_libre(d.path(), "notes"), d.path().join("notes"));
+        fs::write(d.path().join("notes/a.md"), "a").unwrap();
+        assert_eq!(dossier_libre(d.path(), "notes"), d.path().join("notes 2"));
+        assert_eq!(dossier_libre(d.path(), "../.."), d.path().join("Cortex"));
+        assert!(depot_sur("moi/mes-notes.md", "main") && depot_sur("moi/n", "a/b"));
+        for (x, b) in [("moi", "main"), ("moi/../x", "main"), ("-u/x", "main"), ("moi/n", "--upload-pack=x"), ("moi/n", "a b"), ("moi/n@x", "main")] {
+            assert!(!depot_sur(x, b), "{x} {b}");
+        }
+    }
 }

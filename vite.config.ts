@@ -60,7 +60,7 @@ export default defineConfig(({ command, isPreview }) => ({
               share_target: { action: './', method: 'GET', params: { title: 'titre', text: 'texte', url: 'lien' } },
             },
             workbox: {
-              globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+              globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}', 'connexion.json'],
               // La transcription (moteur et fil à part) n'est téléchargée que si on s'en sert.
               globIgnores: ['**/*vietnamese*', '**/*cyrillic*', '**/*greek*', '**/whisper*', '**/ort-*'],
               importScripts: ['rappels-sw.js'],

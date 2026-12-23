@@ -2,6 +2,7 @@
 import { computed } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { boite, dire, direErreur, lancerSynchro, notes, ouvert, relire, synchro } from '../etat.ts';
+import { connexionPossible } from '../connexion.ts';
 import { creerExemple, creerStructure, exemple, modifiees, retirerExemple } from '../exemple.ts';
 import type { Teinte } from '../coeur/teintes.ts';
 import { pf } from '../plateforme/index.ts';
@@ -30,6 +31,7 @@ export function Bienvenue() {
         dire('Structure créée : six dossiers et quatre modèles.');
       } else if (k === 'vide') return await creerEtOuvrir('Ma première note', boite.value);
       else if (pf.genre === 'web') return aller('synchro/reprendre');
+      else if (connexionPossible.value) return aller('synchro/source');
       else {
         const d = await pf.choisirDossier?.();
         if (!d) return;

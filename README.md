@@ -15,21 +15,23 @@ Notes Markdown et second cerveau, avec l’IA de son choix. Sur Windows, sur le 
 - **Relier** : liens `[[entre notes]]`, notes qui citent, étiquettes, graphe, recherche tolérante aux fautes, avec le passage trouvé.
 - **Tâches** datées ou non, récurrentes, comprises en toutes lettres (« demain à 9 h »), reportées en un geste, au format du plugin Tasks d’Obsidian, avec rappels.
 - **Remonter le temps** : chaque note garde ses versions. Compare, reprends un passage ou restaure tout.
-- **Synchroniser** par un dépôt GitHub privé, réglé en trois étapes guidées. Deux passages différents sont fusionnés ; le même passage est gardé en double. Rien n’est écrasé.
+- **Synchroniser** par un dépôt GitHub privé, en se connectant avec GitHub. Deux passages différents sont fusionnés ; le même passage est gardé en double. Rien n’est écrasé.
 - **Assistant** au choix : Claude, OpenAI, ou un modèle local par LM Studio ou Unsloth. Il répond avec ses sources, reformule ou résume dans la note, et propose des changements que tu acceptes ou refuses. La conversation se suit d’une question à l’autre.
 
 ## Commencer
 
-**Sur le web ou le téléphone.** Ouvre l’adresse ci-dessus. Sur iPhone : Partager, puis « Sur l’écran d’accueil ». Au premier lancement, choisis un exemple, une structure prête, un coffre vide ou tes notes existantes. Pour synchroniser : Réglages, Notes et synchro, « Activer la synchro ». Cortex te guide pour créer le dépôt GitHub privé et sa clé d’accès.
+**Sur le web ou le téléphone.** Ouvre l’adresse ci-dessus. Sur iPhone : Partager, puis « Sur l’écran d’accueil ». Au premier lancement, choisis un exemple, une structure prête, un coffre vide ou tes notes existantes. Pour synchroniser : Réglages, Notes et synchro, « Se connecter avec GitHub ». Tu colles un code sur GitHub, tu choisis un dépôt privé, et tes notes arrivent.
 
 **Sur Windows.** Deux fichiers au choix dans la [dernière version](https://github.com/gharel/cortex/releases/latest) :
 
 - `Cortex_…_x64-setup.exe` s’installe, puis se met à jour seul ;
 - `Cortex_…_x64-portable.exe` se lance sans installation, même depuis une clé USB. Ses réglages restent dans `Cortex-donnees`, à côté de lui ; les clés d’IA restent dans le coffre du PC. Pour le mettre à jour, remplace le fichier.
 
-Crée ensuite un dossier ou choisis celui de tes notes. S’il s’agit d’un dépôt git relié à GitHub, la synchro marche aussitôt avec l’accès git du PC. Les programmes ne sont pas signés : Windows peut afficher un avertissement au premier lancement.
+Crée ensuite un dossier ou choisis celui de tes notes. Si tes notes sont sur GitHub, connecte-toi : Cortex les récupère, avec [Git pour Windows](https://git-scm.com/download/win). S’il s’agit déjà d’un dépôt git relié à GitHub, la synchro marche aussitôt avec l’accès git du PC. Les programmes ne sont pas signés : Windows peut afficher un avertissement au premier lancement.
 
 **Rappels, application fermée.** Voir [docs/RELAIS.md](docs/RELAIS.md).
+
+**Ta propre copie de Cortex.** Pour y activer la connexion à GitHub, voir [docs/CONNEXION.md](docs/CONNEXION.md).
 
 ## Où vont les données
 
@@ -39,9 +41,10 @@ Crée ensuite un dossier ou choisis celui de tes notes. S’il s’agit d’un d
 | Clés | Coffre de Windows ; sur le web, chiffrés dans le navigateur, protection plus faible |
 | Passages utiles à une question | L’IA choisie, au moment de la demande |
 | Recherche de mise à jour (Windows) | GitHub, sans aucune donnée des notes |
+| Accès à GitHub | Demandé et renouvelé par un relais Cloudflare qui ne garde rien (web et téléphone), ou directement (Windows) |
 | Heures des rappels | Ton relais Cloudflare, si tu en installes un |
 
-Cortex n’a ni serveur, ni compte, ni mesure d’audience.
+Cortex n’a ni serveur de notes, ni compte à lui, ni mesure d’audience.
 
 ## Développer
 

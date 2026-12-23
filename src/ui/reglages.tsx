@@ -1,12 +1,14 @@
 import type { ComponentChildren } from 'preact';
 import { signal } from '@preact/signals';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { acces, lireCles, manque, moteurDe } from '../assistant.ts';
 import { listerModeles, MOTEURS, nomModele, type IdMoteur, type Moteur } from '../coeur/ia.ts';
 import { estNote } from '../coeur/chemins.ts';
 import { archives, boite, creerNote, dire, direErreur, dossierModeles, dossiers, DOSSIERS_NEUFS, fichiers, journal, lancerSynchro, notes, ouvert, relire, synchro } from '../etat.ts';
 import { abonnerMaj, appliquerMaj, etatMaj, majOccupee, rechercherMaj, TEXTES_MAJ } from '../maj.ts';
+import { compte, connexionPossible, lireConnexion } from '../connexion.ts';
 import { Exemple } from './bienvenue.tsx';
+import { CompteGitHub } from './connexion.tsx';
 import { chercherMajWindows, installerMajWindows, majWindows, portable } from '../maj-windows.ts';
 import { pf } from '../plateforme/index.ts';
 import { activerRappels, relier } from '../rappels.ts';
@@ -123,8 +125,14 @@ function Coffre() {
   const r = reglages.value;
   const s = synchro.value;
   const etat = s.etat === 'ok' ? `Synchronisé à ${heureLisible(s.quand!)}.` : s.etat === 'echec' ? s.message : s.etat === 'cours' ? 'Synchronisation…' : s.etat === 'hors-ligne' ? 'Hors ligne.' : '';
+  useEffect(() => void lireConnexion(pf).catch(direErreur), [s.etat]);
+  const [relie, poserRelie] = useState<{ depot: string; connexion: boolean } | null>(null);
+  useEffect(() => void pf.depot?.relie().then(poserRelie, direErreur), [ouvert.value, s.etat]);
+  // Sur Windows, un dossier relié par l'accès git du PC se passe de la connexion.
+  const connecte = compte.value && (pf.genre === 'web' ? r.depot : relie?.connexion) ? compte.value : null;
   // Réglé à la main, au choix ; le dépôt déjà relié reste visible.
-  const [guide] = useState(!r.depot);
+  const guide = useRef(!r.depot);
+  if (connecte) guide.current = true;
   const champs = (
     <>
       <label class="ui-field"><span class="ui-label">Dépôt GitHub privé</span><input class="ui-input" placeholder="compte/depot" autocapitalize="none" autocorrect="off" spellcheck={false} value={r.depot} onChange={(e) => regler({ depot: e.currentTarget.value.trim().replace(/^https:\/\/github\.com\//, '').replace(/(\.git)?\/?$/, '') })} /></label>
@@ -137,17 +145,21 @@ function Coffre() {
       {pf.genre === 'windows' ? (
         <>
           <div class="ligne"><div>Dossier sur ce PC<p class="att">{ouvert.value}</p></div><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onClick={() => void pf.choisirDossier?.().then(async (d) => { if (d) { ouvert.value = d; await relire(); void lancerSynchro(); } }).catch(direErreur)}>Changer</button></div>
-          <p class="att">{s.etat === 'non' ? 'Pour synchroniser, ce dossier doit être un dépôt git relié à un dépôt GitHub privé. Cortex utilise alors l’accès git déjà réglé sur ce PC.' : etat}</p>
+          {connecte ? <CompteGitHub {...connecte}>{etat}</CompteGitHub>
+            : s.etat !== 'non' ? <p class="att">{etat}{relie && ' Cortex utilise l’accès git déjà réglé sur ce PC.'}</p>
+            : connexionPossible.value ? <div class="pile"><p>Retrouve tes notes sur tous tes appareils, avec toutes leurs versions, par un dépôt GitHub privé.</p><div><button type="button" class="ui-btn" onClick={() => aller('synchro')}><Icone nom="cloud-check" />Se connecter avec GitHub</button></div></div>
+            : <p class="att">Pour synchroniser, ce dossier doit être un dépôt git relié à un dépôt GitHub privé. Cortex utilise alors l’accès git déjà réglé sur ce PC.</p>}
         </>
       ) : (
         <>
           <p class="att">Sur cet appareil, lisibles hors ligne : {notes.value.size} {notes.value.size > 1 ? 'notes' : 'note'}{medias > 0 && `, ${medias} ${medias > 1 ? 'fichiers joints' : 'fichier joint'}`}.</p>
-          {s.etat === 'non' && <div class="pile"><p>Retrouve tes notes sur tous tes appareils, avec toutes leurs versions, par un dépôt GitHub privé.</p><div><button type="button" class="ui-btn" onClick={() => aller('synchro')}><Icone nom="cloud-check" />Activer la synchro</button></div></div>}
-          {guide ? <details><summary>J’ai déjà un dépôt et une clé</summary><div class="pile espace">{champs}</div></details> : champs}
-          {etat && <p class={s.etat === 'echec' ? 'retard' : 'att'} role="status">{etat}</p>}
+          {connecte && <CompteGitHub {...connecte}>{etat}</CompteGitHub>}
+          {s.etat === 'non' && !connecte && <div class="pile"><p>Retrouve tes notes sur tous tes appareils, avec toutes leurs versions, par un dépôt GitHub privé.</p><div><button type="button" class="ui-btn" onClick={() => aller('synchro')}><Icone nom="cloud-check" />{connexionPossible.value ? 'Se connecter avec GitHub' : 'Activer la synchro'}</button></div></div>}
+          {connecte ? null : guide.current ? <details><summary>J’ai déjà un dépôt et une clé</summary><div class="pile espace">{champs}</div></details> : champs}
+          {etat && !connecte && <p class={s.etat === 'echec' ? 'retard' : 'att'} role="status">{etat}</p>}
         </>
       )}
-      {s.etat !== 'non' && <div><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" disabled={s.etat === 'cours'} onClick={() => void lancerSynchro()}>Synchroniser</button></div>}
+      {s.etat !== 'non' && !connecte && <div><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" disabled={s.etat === 'cours'} onClick={() => void lancerSynchro()}>Synchroniser</button></div>}
       <label class="ui-field"><span class="ui-label">Nom de cet appareil</span><input class="ui-input" value={r.appareil} onChange={(e) => regler({ appareil: e.currentTarget.value.trim() || 'Appareil' })} /></label>
       {pf.genre === 'web' && <details><summary>Réglage avancé</summary><div><label class="ui-field"><span class="ui-label">Branche du dépôt</span><input class="ui-input" autocapitalize="none" spellcheck={false} value={r.branche} onChange={(e) => regler({ branche: e.currentTarget.value.trim() || 'main' })} /></label></div></details>}
     </div>

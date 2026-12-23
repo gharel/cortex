@@ -1,8 +1,10 @@
 import { Dexie, type Table } from 'dexie';
-import { cheminLibre, estNote } from '../coeur/chemins.ts';
-import { depotGitHub } from '../coeur/github.ts';
+import { cheminLibre, estNote, ignore } from '../coeur/chemins.ts';
+import { ConnexionFinie } from '../coeur/connexion.ts';
+import { depotGitHub, ErreurGitHub, type DepotGitHub } from '../coeur/github.ts';
 import { base64, deBase64, empreinte, versOctets } from '../coeur/octets.ts';
 import { synchroniser, type Local } from '../coeur/synchro.ts';
+import { arrivee, jetonDe, lireConnexion } from '../connexion.ts';
 import { reglages } from '../reglages.ts';
 import type { Plateforme } from './types.ts';
 
@@ -74,7 +76,60 @@ async function cleLocale(): Promise<CryptoKey> {
   });
 }
 
-const depotRegle = async () => depotGitHub(reglages.value.depot, await web.secret('github'), reglages.value.branche || 'main');
+const depotRegle = (cle: string) => depotGitHub(reglages.value.depot, cle, reglages.value.branche || 'main');
+/** La connexion l'emporte sur une clé. Un jeton refusé avant son terme est remplacé une fois ; ensuite, l'accès est retiré. */
+async function avecDepot<T>(f: (d: DepotGitHub) => Promise<T>): Promise<T> {
+  const refuse = (e: unknown) => e instanceof ErreurGitHub && e.statut === 401;
+  const jeton = await jetonDe(web);
+  try {
+    return await f(depotRegle(jeton || (await web.secret('github'))));
+  } catch (e) {
+    if (!jeton || !refuse(e)) throw e;
+    const neuf = await jetonDe(web, jeton);
+    try {
+      return await f(depotRegle(neuf));
+    } catch (x) {
+      throw refuse(x) ? new ConnexionFinie() : x;
+    }
+  }
+}
+/** Une base décrit un dépôt précis. Gardée pour un autre, elle ferait passer ses fichiers absents pour des suppressions. */
+async function verifierBase(): Promise<void> {
+  const ici = `${reglages.value.depot.toLowerCase()}#${reglages.value.branche || 'main'}`;
+  await bd.transaction('rw', bd.divers, bd.base, async () => {
+    const avant = (await bd.divers.get('depot'))?.valeur;
+    if (avant === ici) return;
+    if (avant) await Promise.all([bd.base.clear(), bd.divers.delete('commit')]);
+    await bd.divers.put({ cle: 'depot', valeur: ici });
+  });
+}
+/** Première synchro : les fichiers absents d'ici arrivent par six à la fois, et leur nombre s'affiche. */
+async function parPaquets(d: DepotGitHub): Promise<DepotGitHub> {
+  if ((await localWeb.base()).commit) return d;
+  const ici = new Set((await localWeb.empreintes()).values());
+  const avance = new Map<string, Promise<Uint8Array>>();
+  return {
+    ...d,
+    async arbre(commit) {
+      const a = await d.arbre(commit);
+      const file = [...new Set([...a].filter(([c, s]) => !ignore(c) && !ici.has(s)).map(([, s]) => s))];
+      let fait = 0;
+      arrivee.value = { fait, total: file.length };
+      const suivant = async (): Promise<void> => {
+        const s = file.shift();
+        if (!s) return;
+        const p = d.blob(s);
+        avance.set(s, p);
+        await p;
+        arrivee.value = { fait: ++fait, total: arrivee.value?.total ?? fait };
+        return suivant();
+      };
+      await Promise.all(Array.from({ length: 6 }, suivant));
+      return a;
+    },
+    blob: (sha) => avance.get(sha) ?? d.blob(sha),
+  };
+}
 
 export const web: Plateforme = {
   genre: 'web',
@@ -95,14 +150,21 @@ export const web: Plateforme = {
       return libre;
     }),
   viderCorbeille: async () => void (await bd.fichiers.where('chemin').startsWith('.trash/').delete()),
-  synchroReglee: async () => Boolean(reglages.value.depot && (await web.secret('github'))),
+  async synchroReglee() {
+    // Dès l'ouverture : une base d'avant la 1.4.0 ne dit pas encore de quel dépôt elle vient.
+    if (reglages.value.depot && !(await bd.divers.get('depot'))) await verifierBase();
+    return Boolean(reglages.value.depot && ((await lireConnexion(web)) || (await web.secret('github'))));
+  },
   async synchroniser(appareil) {
-    const passe = async () => synchroniser(localWeb, await depotRegle(), appareil);
+    const passe = async () => {
+      await verifierBase();
+      return avecDepot(async (d) => synchroniser(localWeb, await parPaquets(d), appareil)).finally(() => (arrivee.value = null));
+    };
     // Un seul onglet synchronise à la fois.
     return navigator.locks ? navigator.locks.request('cortex-synchro', passe) : passe();
   },
-  histoire: async (chemin, suite) => ((await web.synchroReglee()) ? (await depotRegle()).histoire(chemin, suite) : null),
-  lirePasse: async (commit, chemin) => (await depotRegle()).lirePasse(commit, chemin),
+  histoire: async (chemin, suite) => ((await web.synchroReglee()) ? avecDepot((d) => d.histoire(chemin, suite)) : null),
+  lirePasse: (commit, chemin) => avecDepot((d) => d.lirePasse(commit, chemin)),
   async secret(nom) {
     const s = (await bd.divers.get(`secret:${nom}`))?.valeur as string | undefined;
     if (!s) return '';

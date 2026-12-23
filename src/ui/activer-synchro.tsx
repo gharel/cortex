@@ -2,6 +2,7 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { depotsPrives, preparerDepot } from '../coeur/github.ts';
+import { garderConnexion } from '../connexion.ts';
 import { dire, lancerSynchro, notes, synchro } from '../etat.ts';
 import { pf } from '../plateforme/index.ts';
 import { regler, reglages } from '../reglages.ts';
@@ -9,7 +10,7 @@ import { aller, Icone } from './commun.tsx';
 
 const NOM = 'mes-notes';
 const ETAPE = 'cortex:synchro-etape';
-const pageDepot = () => `https://github.com/new?${new URLSearchParams({ name: NOM, description: 'Mes notes, synchronisées par Cortex', visibility: 'private' })}`;
+export const pageDepot = () => `https://github.com/new?${new URLSearchParams({ name: NOM, description: 'Mes notes, synchronisées par Cortex', visibility: 'private' })}`;
 const pageCle = () => `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({ name: `Cortex sur ${reglages.value.appareil}`.slice(0, 40), description: 'Synchro des notes', expires_in: '365', contents: 'write' })}`;
 
 export function ActiverSynchro({ reprise }: { reprise: boolean }) {
@@ -40,6 +41,7 @@ export function ActiverSynchro({ reprise }: { reprise: boolean }) {
         nom = l[0]!;
       }
       const branche = await preparerDepot(nom, jeton);
+      await garderConnexion(pf, null); // la clé remplace la connexion
       await pf.poserSecret('github', jeton);
       regler({ depot: nom, branche });
       poserEtat({ t: 'Première synchro…' });

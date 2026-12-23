@@ -6,10 +6,12 @@ import { voix } from '../capture.ts';
 import { gardeOnglet, jetees, nomDeChemin, onglets, vues } from '../coffre.ts';
 import { avis, direErreur, lancerSynchro, notes, ouvert, pret, relire, synchro } from '../etat.ts';
 import { installerMajWindows, majWindows, portable } from '../maj-windows.ts';
+import { connexionPossible } from '../connexion.ts';
 import { pf } from '../plateforme/index.ts';
 import { progres } from '../transcription.ts';
 import { Assistant } from './assistant.tsx';
 import { ActiverSynchro } from './activer-synchro.tsx';
+import { Connexion } from './connexion.tsx';
 import { Bienvenue, neuf } from './bienvenue.tsx';
 import { Capture } from './capture.tsx';
 import { aller, Bic, heureLisible, Icone, Menu, ouvrirNote, petit, replacer, route, touche, type Ecran, type NomIcone } from './commun.tsx';
@@ -51,9 +53,9 @@ function EtatSynchro({ court }: { court?: boolean }) {
     cours: ['refresh-cw', 'Synchronisation…'] as [NomIcone, string],
     ok: ['cloud-check', `Synchronisé à ${s.quand ? heureLisible(s.quand) : ''}`] as [NomIcone, string],
     'hors-ligne': ['cloud-off', 'Hors ligne : tout est gardé ici'] as [NomIcone, string],
-    echec: ['cloud-alert', s.message ?? 'La synchro a échoué'] as [NomIcone, string],
+    echec: ['cloud-alert', s.reconnecter ? 'À reconnecter' : (s.message ?? 'La synchro a échoué')] as [NomIcone, string],
   }[s.etat];
-  const agir = () => (s.etat === 'non' ? aller(pf.genre === 'web' ? 'synchro' : 'reglages/notes') : void lancerSynchro());
+  const agir = () => (s.etat === 'non' ? aller(pf.genre === 'web' || connexionPossible.value ? 'synchro' : 'reglages/notes') : s.reconnecter ? aller('reglages/notes') : void lancerSynchro());
   return court ? (
     <button type="button" class={`ui-btn ui-btn--ghost ui-btn--icon etat-court ${s.etat}`} onClick={agir} aria-label={`${texte}. ${s.etat === 'non' ? 'Régler' : 'Synchroniser'}`}><Icone nom={icone} /></button>
   ) : (
@@ -114,6 +116,7 @@ function Onglets() {
 
 function Accueil() {
   const [occupe, poser] = useState(false);
+  const [github, poserGithub] = useState(false);
   const ouvrir = (f: (() => Promise<string | null>) | undefined) => {
     if (!f) return;
     poser(true);
@@ -124,6 +127,7 @@ function Accueil() {
       void lancerSynchro();
     }).catch(direErreur).finally(() => poser(false));
   };
+  if (github) return <Connexion retour={() => poserGithub(false)} />;
   return (
     <div class="accueil">
       <h1>Où sont tes notes ?</h1>
@@ -131,6 +135,7 @@ function Accueil() {
       <div class="deux">
         <div class="ui-card"><h2>Je commence</h2><p class="att">{portable.value ? 'Crée le dossier « Mes notes » à côté de Cortex.' : 'Crée le dossier « Cortex » dans tes Documents.'}</p><div><button type="button" class="ui-btn" disabled={occupe} onClick={() => ouvrir(pf.creerDossier)}>Créer mon dossier</button></div></div>
         <div class="ui-card"><h2>J’ai déjà des notes</h2><p class="att">Ouvre un dossier de fichiers Markdown, par exemple celui d’Obsidian. Rien n’est converti.</p><div><button type="button" class="ui-btn ui-btn--outline" disabled={occupe} onClick={() => ouvrir(pf.choisirDossier)}>Choisir le dossier</button></div></div>
+        {connexionPossible.value && <div class="ui-card"><h2>Mes notes sont sur GitHub</h2><p class="att">Cortex les récupère dans un dossier de ce PC, puis les garde à jour.</p><div><button type="button" class="ui-btn ui-btn--outline" disabled={occupe} onClick={() => poserGithub(true)}>Se connecter avec GitHub</button></div></div>}
       </div>
     </div>
   );
@@ -148,7 +153,10 @@ const ecranDe = () => {
     // Un coffre vide commence par un choix ; le reste de l'application reste accessible.
     case 'jour': return neuf.value ? <Bienvenue /> : <Jour />;
     case 'bienvenue': return <Bienvenue />;
-    case 'synchro': return <ActiverSynchro reprise={mode === 'reprendre'} />;
+    case 'synchro': {
+      if (connexionPossible.value && !mode?.startsWith('cle')) return <Connexion mode={mode} retour={() => aller(['source', 'reprendre'].includes(mode ?? '') ? 'bienvenue' : 'reglages/notes')} />;
+      return pf.genre === 'web' ? <ActiverSynchro reprise={Boolean(mode?.endsWith('reprendre'))} /> : <Reglages />;
+    }
     case 'notes': return <Notes />;
     case 'versions': return notes.value.has(chemin!) ? <Versions key={chemin} chemin={chemin!} version={version} /> : <Notes />;
     case 'capture': return <Capture />;

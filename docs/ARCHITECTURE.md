@@ -35,6 +35,16 @@ L’envoi précède l’écriture locale. Toute écriture vérifie l’empreinte
 
 Windows applique les mêmes règles avec la commande `git` (`src-tauri/src/synchro.rs`). Les nouveaux fichiers des dossiers cachés ne sont pas envoyés : les extensions d’Obsidian y rangent parfois des clés.
 
+Sur le web, la base retient de quel dépôt elle vient. Si le dépôt change, elle est vidée : sinon, les notes absentes du nouveau dépôt passeraient pour supprimées.
+
+## Connexion à GitHub
+
+« Se connecter avec GitHub » suit le parcours par code de GitHub (« device flow »), avec une application GitHub sans secret (`src/coeur/connexion.ts`, `src/connexion.ts`). Mise en place : [CONNEXION.md](CONNEXION.md).
+
+- **Relais** : GitHub refuse ces demandes venues d’une page web. `relais/connexion.js` les transmet, sans mémoire ni journal. L’application Windows appelle GitHub directement.
+- **Jetons** : gardés comme les clés d’IA. Ils durent huit heures et sont renouvelés dix minutes avant la fin. Le renouvellement ne sert qu’une fois : un verrou l’empêche de partir de deux onglets. Seul un refus de GitHub demande de se reconnecter ; un relais muet se réessaie.
+- **Windows** : Cortex crée le dossier, ou relie un dossier de notes existant, dont les notes sont ajoutées au dépôt. Git reçoit le jeton par son environnement, pour `github.com` seulement : il n’apparaît ni dans la liste des programmes ni dans le dépôt. Un dossier relié par l’accès git du PC continue de s’en servir.
+
 ## Formats
 
 - Son, dessin (`.svg`) et photo : fichiers à côté de la note, intégrés par `![[fichier]]`. Les photos sont réduites à 2 000 px et perdent leur position GPS.

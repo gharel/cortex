@@ -78,6 +78,16 @@ try {
   if (process.env.DUREE) console.log(`    envoyé en ${Date.now() - debut} ms`);
   console.log('ok  synchro par git');
 
+  // Ce dossier est relié par l'accès git du PC : la connexion à GitHub n'y touche pas.
+  assert.deepEqual((await invoquer('depot_relie')).v, { depot: '', connexion: false });
+  assert.equal((await invoquer('git_present')).v, true);
+  assert.equal((await invoquer('proposer_dossier', { nom: 'coffre', parent: tmp })).v, join(tmp, 'coffre 2'));
+  const relier = (dossier, depot) => invoquer('relier_dossier', { dossier, depot, branche: 'main', auteur: { nom: '', adresse: '' }, appareil: 'PC', quand: '', jeton: '' });
+  assert.match((await relier(coffre, 'moi/notes')).e, /déjà un dépôt git/);
+  assert.match((await relier(join(tmp, 'neuf'), '--upload-pack=x/y')).e, /illisible/);
+  assert.ok(!existsSync(join(tmp, 'neuf')));
+  console.log('ok  dossier proposé, dépôt douteux ou dossier déjà relié refusés');
+
   await invoquer('poser_secret', { nom: 'unsloth', valeur: 'essai' });
   assert.equal((await invoquer('secret', { nom: 'unsloth' })).v, 'essai');
   await invoquer('poser_secret', { nom: 'unsloth', valeur: '' });

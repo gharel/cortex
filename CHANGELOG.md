@@ -1,5 +1,13 @@
 # Versions
 
+## 1.4.0 (24 décembre 2026)
+
+- **Se connecter avec GitHub** : un code à coller, un dépôt à choisir, et les notes arrivent, sur le web, le téléphone et Windows. Plus de clé à créer ni à refaire chaque année. La clé d’accès reste possible sur le web.
+- **Windows** : Cortex récupère un dépôt dans un dossier du PC, ou relie les notes déjà présentes sans en perdre.
+- **Première synchro** : les notes arrivent plus vite, et leur nombre s’affiche.
+- **Copies de conflit** : leur nom porte l’heure de l’appareil, et non plus l’heure universelle.
+- **Changer de dépôt** ne fait plus passer pour supprimées les notes absentes du nouveau.
+
 ## 1.3.2 (23 décembre 2026)
 
 - **IA** : l’écran de question et les réglages disent ce qui part vers l’IA choisie, titres des notes compris.

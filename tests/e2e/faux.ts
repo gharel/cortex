@@ -1,6 +1,6 @@
 // Faux GitHub et fausses IA, en mémoire : l'application exécute son vrai code de synchro et d'appel.
 import { createHash } from 'node:crypto';
-import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page, type Route } from '@playwright/test';
 
 const sha = (b: Buffer) => createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex');
 
@@ -15,6 +15,14 @@ export class FauxGitHub {
   depots = [{ full_name: 'moi/notes', private: true }];
   /** Un dépôt tout juste créé n'a aucune branche. */
   vide = false;
+  /** Autres dépôts du compte, par nom. */
+  autres = new Map<string, FauxGitHub>();
+  /** Connexion par code : jetons valables, dépôts ouverts à Cortex, réponses du relais. */
+  valides = new Set(['bon-jeton']);
+  ouverts: { full_name: string; private: boolean }[] = [];
+  relais: { method: string; chemin: string; corps: Record<string, string> }[] = [];
+  /** Réponses successives à « /jeton » ; la dernière sert ensuite toujours. */
+  reponses: Record<string, unknown>[] = [{ error: 'authorization_pending' }];
   recits = new Map<string, { message: string; date: string }>([['c0', { message: 'départ', date: '2026-12-01T00:00:00Z' }]]);
   constructor(fichiers: Record<string, string>) {
     const a = new Map(Object.entries(fichiers).map(([c, t]) => [c, this.blob(Buffer.from(t))]));
@@ -28,14 +36,23 @@ export class FauxGitHub {
   }
   fichiers = () => Object.fromEntries([...this.arbres.get(this.commits.get(this.tete)!)!].map(([c, s]) => [c, this.blobs.get(s)!.toString()]));
   async brancher(ctx: BrowserContext): Promise<void> {
-    await ctx.route('https://api.github.com/**', async (r) => {
+    await ctx.route('https://api.github.com/**', (r) => this.repondre(r));
+  }
+  async repondre(r: Route, racine: FauxGitHub = this): Promise<void> {
+    {
       const q = r.request();
       const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
       if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
       const json = (v: unknown, status = 200) => r.fulfill({ status, headers: cors, json: v });
       this.jetons.push(q.headers()['authorization'] ?? '');
-      if (q.headers()['authorization'] !== 'Bearer bon-jeton') return json({}, 401);
+      if (!racine.valides.has((q.headers()['authorization'] ?? '').replace('Bearer ', ''))) return json({}, 401);
       const u = new URL(q.url());
+      const nom = /^\/repos\/([^/]+\/[^/]+)/.exec(u.pathname)?.[1] ?? '';
+      if (this.autres.has(nom)) return this.autres.get(nom)!.repondre(r, racine);
+      if (racine !== this) u.pathname = u.pathname.replace(nom, 'moi/notes');
+      if (u.pathname === '/user') return json({ login: 'moi', id: 42 });
+      if (u.pathname === '/user/installations') return json({ installations: this.ouverts.length ? [{ id: 7 }] : [] });
+      if (u.pathname === '/user/installations/7/repositories') return json({ repositories: this.ouverts.map((x) => ({ ...x, pushed_at: '2026-12-15T00:00:00Z', permissions: { push: true } })) });
       const p = u.pathname.replace('/repos/moi/notes/git', '');
       const corps = q.postData() ? JSON.parse(q.postData()!) : {};
       if (p === '/user/repos') return json(this.depots);
@@ -82,11 +99,27 @@ export class FauxGitHub {
         return json({});
       }
       return json({}, 404);
-    });
+    }
   }
   parents = new Map<string, string>();
   date = '2026-12-16T00:00:00Z';
 }
+
+/** Déclare l'application et branche un faux relais, qui répond comme GitHub. `pause` en secondes. */
+export async function brancherConnexion(ctx: BrowserContext, g: FauxGitHub, pause = 0.2): Promise<void> {
+  await ctx.route('**/connexion.json', (r) => r.fulfill({ json: { application: 'cortex-essai', client: 'Iv23essai', relais: 'https://essai.workers.dev' } }));
+  await ctx.route('https://github.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<title>GitHub</title>' }));
+  await ctx.route('https://essai.workers.dev/**', (r) => {
+    const q = r.request();
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+    const chemin = new URL(q.url()).pathname;
+    g.relais.push({ method: q.method(), chemin, corps: JSON.parse(q.postData() || '{}') });
+    if (chemin === '/code') return r.fulfill({ headers: cors, json: { device_code: 'appareil-1234567890', user_code: 'WDJB-MJHT', expires_in: 900, interval: pause } });
+    return r.fulfill({ headers: cors, json: g.reponses.length > 1 ? g.reponses.shift() : g.reponses[0] });
+  });
+}
+export const jetonNeuf = (g: FauxGitHub, jeton: string, duree = 28_800) => (g.valides.add(jeton), { access_token: jeton, expires_in: duree, refresh_token: `suite-${jeton}`, refresh_token_expires_in: 15_897_600, token_type: 'bearer' });
 
 export const COFFRE = {
   'AGENTS.md': '# Règles\n\nRéponses courtes.\n',
@@ -111,7 +144,9 @@ export const COFFRE_BASE = {
   '90 JOURNAL/91 Daily/2026-12-15.md': '---\ntype: journal\n---\n# 2026-12-15\n',
 };
 
-export async function ouvrir(page: Page, hash = '', reglages: object = {}): Promise<void> {
+export async function ouvrir(page: Page, hash = '', reglages: object = {}, connexion = false): Promise<void> {
+  // Sans réglage contraire, l'application GitHub n'est pas déclarée : seule la clé d'accès est proposée.
+  if (!connexion) await page.context().route('**/connexion.json', (r) => r.fulfill({ json: { application: '', client: '', relais: '' } }));
   await page.clock.setFixedTime(new Date('2026-12-16T09:12:00+11:00'));
   await page.addInitScript((r) => {
     if (!localStorage.getItem('cortex:reglages')) localStorage.setItem('cortex:reglages', JSON.stringify(r));
