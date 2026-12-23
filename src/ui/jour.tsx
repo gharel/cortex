@@ -7,9 +7,10 @@ import { valeur } from '../coeur/vues.ts';
 import { nomNote } from '../coffre.ts';
 import { actives, aTrier, boite, cocherTache, enLignes, recentes, reporterTaches, direErreur, type NoteLue } from '../etat.ts';
 import { Exemple } from './bienvenue.tsx';
-import { Bic, dateLisible, Icone, leJour, LienNote, ouvrirMenu, petit, Ronds } from './commun.tsx';
+import { Bic, dateLisible, Icone, jourEnClair, leJour, LienNote, ouvrirMenu, petit, Ronds } from './commun.tsx';
 import { menuDossiers, jeter } from './note.tsx';
 import { ouvrirJour } from './palette.tsx';
+import { SansSynchro } from './sauvegarde.tsx';
 import { AjouterTache, ModifierTache, raccourcis } from './tache.tsx';
 
 const jourDe = (t: Tache) => t.echeance ?? t.rappel?.slice(0, 10);
@@ -90,7 +91,7 @@ function Accroche({ attend, faites }: { attend: number; faites: number }) {
       <Ronds />
       <div>
         <h1><span class="sr">Aujourd’hui : </span>{h < 5 || h >= 18 ? <>Bonsoir ! <span class="large">On fait le point ?</span></> : <>Bonjour ! <span class="large">Belle journée pour avancer.</span></>}</h1>
-        <p class="date">{new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}. {suite}</p>
+        <p class="date">{jourEnClair()}. {suite}</p>
         {total > 0 && <div class="avance"><progress aria-label="Tâches du jour faites" max={total} value={faites} /><span>{faites} {faites > 1 ? 'faites' : 'faite'} sur {total}</span></div>}
       </div>
       {petit.value ? <Bic nom="Note du jour" icone="book-open" faire={ouvrirJour} classe="ui-btn--outline" /> : <button type="button" class="ui-btn ui-btn--outline" onClick={ouvrirJour}><Icone nom="book-open" />Note du jour</button>}
@@ -112,7 +113,7 @@ function Semaine({ l, auj, choisi, choisir }: { l: Ligne[]; auj: string; choisi:
           const d = new Date(`${j}T12:00:00`);
           return (
             <button type="button" key={j} class={j === auj ? 'la' : ''} aria-pressed={j === choisi} onClick={() => choisir(j === choisi ? '' : j)}>
-              <span class="sr">{d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}, {du.length > 1 ? `${du.length} tâches` : du.length ? '1 tâche' : 'aucune tâche'}</span>
+              <span class="sr">{jourEnClair(d)}, {du.length > 1 ? `${du.length} tâches` : du.length ? '1 tâche' : 'aucune tâche'}</span>
               <span aria-hidden="true">{d.toLocaleDateString('fr-FR', d.getDate() === 1 ? { month: 'short' } : { weekday: 'short' })}</span><b aria-hidden="true">{d.getDate()}</b>
               <span class="points" aria-hidden="true">{du.slice(0, 4).map(({ n }, k) => <i key={k} data-t={teinteType(valeur(n, 'type'))} />)}</span>
             </button>
@@ -142,6 +143,7 @@ export function Jour() {
     <div class="scene"><section class="ecran">
       <Accroche attend={entre((j) => j <= auj).length} faites={faites.length} />
       <Semaine l={datees} auj={auj} choisi={jour} choisir={voir} />
+      <SansSynchro />
       <Exemple />
       <div class="deux">
         <div class="ui-card">
@@ -149,7 +151,7 @@ export function Jour() {
           <AjouterTache jour={jour} />
           {jour ? (
             <>
-              <div class="rang entre"><p class="date"><strong>{new Date(`${jour}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</strong></p><button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => voir('')}>Toutes les tâches</button></div>
+              <div class="rang entre"><p class="date"><strong>{jourEnClair(new Date(`${jour}T12:00:00`))}</strong></p><button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => voir('')}>Toutes les tâches</button></div>
               {duJour.length ? <ul>{duJour.map((x) => <LigneTache key={`${x.n.chemin}|${x.t.ligne}|${x.t.brut}`} {...x} genre="auj" modifier={() => choisir(x)} />)}</ul> : <p class="att">Rien de prévu ce jour-là.</p>}
             </>
           ) : <>

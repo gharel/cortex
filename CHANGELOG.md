@@ -1,5 +1,16 @@
 # Versions
 
+## 1.5.0 (24 décembre 2026)
+
+- **Sans synchro, sur le web** : Cortex prévient que les notes ne sont que dans ce navigateur, avec de quoi activer la synchro ou télécharger une copie de tout le coffre.
+- **Téléphone** : la flèche d’une note ramène à la liste d’où l’on vient, avec son nom.
+- **Graphe** : il tient en entier au-dessus de la barre du bas, et aucune note ne se cache sous les boutons.
+- **Clé d’IA** : un bouton ouvre la page où la créer, et une phrase rappelle qu’elle se paie à l’usage.
+- **Aperçus** : les cartes ne coupent plus une ligne en deux.
+- **Tableaux et filtres** : le tableau des clients tient à 1 280 px, les filtres de « Toutes les notes » remplissent la largeur.
+- **Dates** : le premier jour du mois s’écrit « 1er » sur Aujourd’hui.
+- **Notes de version** : elles s’ouvrent depuis Réglages, Version.
+
 ## 1.4.0 (24 décembre 2026)
 
 - **Se connecter avec GitHub** : un code à coller, un dépôt à choisir, et les notes arrivent, sur le web, le téléphone et Windows. Plus de clé à créer ni à refaire chaque année. La clé d’accès reste possible sur le web.

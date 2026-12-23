@@ -48,7 +48,7 @@ export function Bienvenue() {
   };
   return (
     <div class="scene"><section class="ecran etroit">
-      <div><h1>Bienvenue dans Cortex</h1><p class="att">Tes notes restent des fichiers à toi. Comment veux-tu commencer ?</p></div>
+      <div><h1>Bienvenue dans Cortex</h1><p class="att">Tes notes restent des fichiers à toi. Comment veux-tu commencer ?</p>{pf.genre === 'web' && <p class="att">Sans synchro, elles ne sont que dans ce navigateur : tu pourras l’activer ensuite pour ne pas les perdre.</p>}</div>
       <div class="departs">{CHOIX.map(([k, t, d, i, c]) => <button type="button" key={k} data-t={c} disabled={occupe} onClick={() => void partir(k)}><span class="jeton"><Icone nom={i} /></span><span><strong>{t}</strong><span class="att">{d}</span></span><Icone nom="chevron-right" /></button>)}</div>
       <p class="att">Tu pourras changer d’avis : rien n’est définitif.</p>
     </section></div>

@@ -9,10 +9,12 @@ export interface Moteur {
   modele: string;
   /** Tourne sur le PC : injoignable depuis une page HTTPS ouverte sur un téléphone. */
   local: boolean;
+  /** Page où créer une clé, et abonnement qui ne la comprend pas. */
+  cle?: { page: string; abonnement: string };
 }
 export const MOTEURS: Moteur[] = [
-  { id: 'claude', nom: 'Claude', url: 'https://api.anthropic.com', modele: 'claude-opus-5-6', local: false },
-  { id: 'openai', nom: 'OpenAI', url: 'https://api.openai.com/v1', modele: '', local: false },
+  { id: 'claude', nom: 'Claude', url: 'https://api.anthropic.com', modele: 'claude-opus-5-6', local: false, cle: { page: 'https://platform.claude.com/settings/keys', abonnement: 'Claude' } },
+  { id: 'openai', nom: 'OpenAI', url: 'https://api.openai.com/v1', modele: '', local: false, cle: { page: 'https://platform.openai.com/api-keys', abonnement: 'ChatGPT' } },
   { id: 'lmstudio', nom: 'LM Studio', url: 'http://localhost:1234/v1', modele: '', local: true },
   { id: 'unsloth', nom: 'Unsloth', url: 'http://localhost:8888/v1', modele: '', local: true },
 ];

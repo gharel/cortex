@@ -236,7 +236,7 @@ export function Liste() {
         {Filtre('type', 'Type', types, plurielType)}
         {Filtre('dossier', 'Dossier', places, lisibleChemin)}
         {Filtre('etiquette', 'Étiquette', marques, (x) => `#${x}`)}
-        <select class="ui-select" aria-label="Trier" value={c.ordre} onChange={(e) => poser({ ordre: e.currentTarget.value })}><option value="date">Plus récentes d’abord</option><option value="nom">Par nom</option></select>
+        <select class="ui-select" aria-label="Trier" value={c.ordre} onChange={(e) => poser({ ordre: e.currentTarget.value })}><option value="date">Récentes</option><option value="nom">Par nom</option></select>
       </div>
       {l.length > 0 ? <ul class="ui-card liste-notes">{vus.map((n) => {
         const type = valeur(n, 'type');

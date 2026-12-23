@@ -15,7 +15,7 @@ Application de notes Markdown. Lire `docs/ARCHITECTURE.md` avant de toucher à l
 - Écrire un fichier seulement par `etat.ts` (`ecrireNote`, `creerNote`, `ecrireJson`…) : chaque écriture porte l’empreinte attendue.
 - Toute modification de `synchro.ts` garde le test au hasard vert, et se reporte dans `synchro.rs`.
 - Les fins de ligne et l’encodage d’une note sont conservés. Une modification ne touche que les lignes visées.
-- `src/maj.ts` et `src/styles/socle-shadcn.css` sont des copies du socle de `gharel/perso` : ne pas les modifier ici.
+- `src/maj.ts`, `src/notes.ts`, `src/styles/notes.css` et `src/styles/socle-shadcn.css` sont des copies du socle de `gharel/perso` : ne pas les modifier ici.
 - Français partout, typographie comprise. Pas d’emoji dans l’interface, graisse 600 au plus, cibles de 44 px au doigt, de 320 à 1 440 px sans débordement.
 
 ## Vérifier
@@ -24,4 +24,4 @@ Application de notes Markdown. Lire `docs/ARCHITECTURE.md` avant de toucher à l
 
 ## Publier
 
-Pousser sur `main` publie le site. Pour Windows : même version dans `package.json` et `src-tauri/Cargo.toml`, section dans `CHANGELOG.md`, puis étiquette `vX.Y.Z`. Le flux signe la mise à jour avec les secrets `TAURI_SIGNING_PRIVATE_KEY` et `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` : ne jamais committer ni changer cette clé, les copies installées refuseraient la suite.
+Pousser sur `main` publie le site. Pour Windows : même version dans `package.json` et `src-tauri/Cargo.toml`, section dans `CHANGELOG.md`, entrée en tête de `src/notes-version.ts` (une phrase par nouveauté, pour l’utilisateur), puis étiquette `vX.Y.Z`. Le flux signe la mise à jour avec les secrets `TAURI_SIGNING_PRIVATE_KEY` et `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` : ne jamais committer ni changer cette clé, les copies installées refuseraient la suite.

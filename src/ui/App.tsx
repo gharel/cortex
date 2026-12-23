@@ -14,7 +14,7 @@ import { ActiverSynchro } from './activer-synchro.tsx';
 import { Connexion } from './connexion.tsx';
 import { Bienvenue, neuf } from './bienvenue.tsx';
 import { Capture } from './capture.tsx';
-import { aller, Bic, heureLisible, Icone, Menu, ouvrirNote, petit, replacer, route, touche, type Ecran, type NomIcone } from './commun.tsx';
+import { aller, Bic, heureLisible, Icone, Menu, NOMS, nomEcran, ouvrirNote, petit, replacer, route, touche, type Ecran, type NomIcone } from './commun.tsx';
 import { Controle } from './controle.tsx';
 import { Corbeille, MenuTelephone } from './divers.tsx';
 import { Graphe } from './graphe.tsx';
@@ -26,7 +26,6 @@ import { BoutonTheme } from './theme.tsx';
 import { NommerVersion, Versions } from './versions.tsx';
 import { ReglerVue, Vue } from './vues.tsx';
 
-const NOMS: Record<Ecran, string> = { bienvenue: 'Bienvenue', synchro: 'Activer la synchro', versions: 'Versions', jour: 'Aujourd’hui', notes: 'Notes', capture: 'Capturer', assistant: 'Assistant', graphe: 'Graphe', reglages: 'Réglages', vue: 'Vue', etiquette: 'Étiquette', corbeille: 'Corbeille', controle: 'Vérifier le coffre', liste: 'Toutes les notes', menu: 'Menu' };
 const COTE: [Ecran, NomIcone][] = [['jour', 'calendar-check'], ['notes', 'file-text'], ['capture', 'plus'], ['assistant', 'sparkles'], ['graphe', 'waypoints']];
 const BAS: [Ecran, NomIcone][] = [['jour', 'calendar-check'], ['notes', 'file-text'], ['capture', 'plus'], ['assistant', 'sparkles'], ['menu', 'menu']];
 
@@ -172,7 +171,7 @@ const ecranDe = () => {
   }
 };
 export function App() {
-  const { ecran, chemin, mode } = route.value;
+  const { ecran, chemin } = route.value;
   useLayoutEffect(replacer, [route.value]);
   useEffect(() => {
     const auClavier = (e: KeyboardEvent) => {
@@ -200,7 +199,7 @@ export function App() {
   const presente = Boolean(chemin && notes.value.has(chemin));
   useEffect(() => void (presente && gardeOnglet(chemin!)), [chemin, presente]);
   useEffect(() => {
-    const nom = chemin ? nomDeChemin(chemin) : ecran === 'vue' ? (vues.value.find((v) => v.id === mode)?.nom ?? NOMS.vue) : ecran === 'etiquette' ? `#${mode}` : NOMS[ecran];
+    const nom = chemin ? nomDeChemin(chemin) : nomEcran();
     document.title = `${nom} · Cortex`;
   }, [route.value, vues.value]);
   const ferme = pf.genre === 'windows' && ouvert.value === null;

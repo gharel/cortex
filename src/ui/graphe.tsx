@@ -115,6 +115,8 @@ export function Autour({ chemin }: { chemin: string }) {
 }
 
 const LOT = 300;
+/** Largeur de la colonne « Agrandir, Réduire, Tout voir ». */
+const BOUTONS = 64;
 export function Graphe({ choisie: foyer }: { choisie: string | undefined }) {
   const [isolees, poserIsolees] = useState(false);
   const [masques, poserMasques] = useState<ReadonlySet<TypeG>>(new Set());
@@ -155,13 +157,20 @@ export function Graphe({ choisie: foyer }: { choisie: string | undefined }) {
     return () => cancelAnimationFrame(r);
   }, [dessines, g]);
   const [choisie, poserVue] = useState<typeof g.vue | null>(null);
-  const v = choisie ?? g.vue;
+  const [cadre, poserCadre] = useState({ l: etroit ? 343 : 1000, h: 480 });
+  /** Toutes les notes, sans rien sous la colonne des boutons, à droite. */
+  const depart = useMemo(() => {
+    const libre = Math.max(120, cadre.l - BOUTONS);
+    const u = Math.max(g.vue.l / libre, g.vue.h / cadre.h);
+    return { x: g.vue.x - (libre * u - g.vue.l) / 2, y: g.vue.y - (cadre.h * u - g.vue.h) / 2, l: cadre.l * u, h: cadre.h * u };
+  }, [g, cadre]);
+  const v = choisie ?? depart;
   const svg = useRef<SVGSVGElement>(null);
   const doigts = useRef(new Map<number, Point>());
   const glisse = useRef(false);
 
   const zoomer = (f: number, cx = 0.5, cy = 0.5) => {
-    const l = Math.min(g.vue.l * 2, Math.max(120, v.l * f));
+    const l = Math.min(depart.l * 2, Math.max(120, v.l * f));
     const r = l / v.l;
     poserVue({ x: v.x + v.l * cx * (1 - r), y: v.y + v.h * cy * (1 - r), l, h: v.h * r });
   };
@@ -186,7 +195,6 @@ export function Graphe({ choisie: foyer }: { choisie: string | undefined }) {
     doigts.current.delete(e.pointerId);
     if (!doigts.current.size) setTimeout(() => (glisse.current = false));
   };
-  const [cadre, poserCadre] = useState({ l: etroit ? 343 : 1000, h: 480 });
   useLayoutEffect(() => {
     const s = svg.current;
     if (!s) return;

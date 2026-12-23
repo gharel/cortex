@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { nomDe } from '../coeur/chemins.ts';
 import { versTexte } from '../coeur/octets.ts';
-import { cote, nomDeChemin } from '../coffre.ts';
+import { cote, nomDeChemin, vues } from '../coffre.ts';
 import { fichiers } from '../etat.ts';
 import { pf } from '../plateforme/index.ts';
 import { ICONES } from './icones-lucide.ts';
@@ -20,6 +20,7 @@ export const Ronds = () => <svg class="ronds" viewBox="0 0 800 180" preserveAspe
 // ---------- Navigation ----------
 export type Ecran = 'bienvenue' | 'synchro' | 'versions' | 'jour' | 'notes' | 'capture' | 'assistant' | 'graphe' | 'reglages' | 'vue' | 'etiquette' | 'corbeille' | 'controle' | 'liste' | 'menu';
 const ECRANS: Ecran[] = ['bienvenue', 'synchro', 'jour', 'notes', 'capture', 'assistant', 'graphe', 'reglages', 'vue', 'etiquette', 'corbeille', 'controle', 'liste', 'menu'];
+export const NOMS: Record<Ecran, string> = { bienvenue: 'Bienvenue', synchro: 'Activer la synchro', versions: 'Versions', jour: 'Aujourd’hui', notes: 'Notes', capture: 'Capturer', assistant: 'Assistant', graphe: 'Graphe', reglages: 'Réglages', vue: 'Vue', etiquette: 'Étiquette', corbeille: 'Corbeille', controle: 'Vérifier le coffre', liste: 'Toutes les notes', menu: 'Menu' };
 const decoder = (t: string): string => {
   try {
     return decodeURIComponent(t);
@@ -36,6 +37,11 @@ function lireRoute(): { ecran: Ecran; chemin?: string; mode?: string; version?: 
   return { ecran: ECRANS.includes(tete as Ecran) ? (tete as Ecran) : 'jour', ...(suite && { mode: suite }) };
 }
 export const route = signal(lireRoute());
+/** Nom de l'écran affiché, celui de la vue ou de l'étiquette compris. */
+export const nomEcran = ({ ecran, mode } = route.value): string => (ecran === 'vue' ? (vues.value.find((v) => v.id === mode)?.nom ?? NOMS.vue) : ecran === 'etiquette' ? `#${mode}` : NOMS[ecran]);
+/** Liste d'où l'on a ouvert une note : la flèche de la note y ramène, même après être passé par d'autres notes. */
+export const origine = signal({ nom: NOMS.notes, h: 'notes' });
+const SANS_RETOUR: Ecran[] = ['bienvenue', 'synchro', 'capture', 'menu'];
 /** Présentation du téléphone : une colonne, barre d'onglets en bas. */
 const etroit = matchMedia('(max-width: 899px)');
 export const petit = signal(etroit.matches);
@@ -45,10 +51,13 @@ const positions = new Map<string, number>();
 let ici = location.hash;
 history.scrollRestoration = 'manual';
 const zone = () => (petit.value ? document.scrollingElement : document.querySelector('.scene'));
-addEventListener('hashchange', () => {
+addEventListener('hashchange', (e) => {
   positions.set(ici, zone()?.scrollTop ?? 0);
   ici = location.hash;
+  const avant = route.value;
+  const h = new URL(e.oldURL).hash.slice(1);
   route.value = lireRoute();
+  if (route.value.chemin && !avant.chemin) origine.value = SANS_RETOUR.includes(avant.ecran) ? { nom: NOMS.notes, h: 'notes' } : { nom: nomEcran(avant), h: h || 'jour' };
 });
 /** À appeler une fois l'écran affiché. */
 export const replacer = (): void => zone()?.scrollTo(0, route.value.chemin ? 0 : (positions.get(ici) ?? 0));
@@ -184,6 +193,8 @@ export function Dialogue({ titre, fermer, children }: { titre: string; fermer: (
   );
 }
 
+/** « vendredi 1er janvier ». */
+export const jourEnClair = (d = new Date()): string => d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/ 1 /, ' 1er ');
 export const dateLisible = (j: string): string => {
   const d = new Date(`${j}T12:00:00`);
   const n = Math.round((d.getTime() - new Date(new Date().setHours(12, 0, 0, 0)).getTime()) / 864e5);
@@ -197,7 +208,7 @@ export const dateCourte = (j: string): string => {
   const d = new Date(`${j}T12:00:00`);
   return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }).replace(/^1 /, '1er ');
 };
-/** « hier », « le 1 décembre » : pour une phrase. */
+/** « hier », « le 1er décembre » : pour une phrase. */
 export const leJour = (j: string): string => {
   const d = dateLisible(j);
   return /^\S+$/.test(d) ? d : `le ${d}`;

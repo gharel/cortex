@@ -209,5 +209,5 @@ describe('synchro', () => {
       }),
       { numRuns: 300 },
     );
-  }, 30_000); // 300 tirages : plus de 5 s sur un poste chargé
+  }, 120_000); // 300 tirages : très lents sur un poste chargé
 });

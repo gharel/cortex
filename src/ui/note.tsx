@@ -14,7 +14,7 @@ import { ajouterLigne, basculerFavori, changerPropriete, citations, cote, dossie
 import { archives, aRelier, deplacer, dire, direErreur, dossierModeles, dossierProbable, dossiers, DOSSIERS_NEUFS, ecrireNote, estModele, lisible, notes, recentes, supprimerNote, viser, type NoteLue } from '../etat.ts';
 import { pf } from '../plateforme/index.ts';
 import { regler, reglages } from '../reglages.ts';
-import { aller, Bic, dateCourte, dateLisible, Dialogue, Icone, ICONE_TYPE, Jeton, leJour, LienNote, lisibleChemin, ouvrirMenu, ouvrirNote, ouvrirVersions, petit, Ronds, route, type Choisir, type NomIcone } from './commun.tsx';
+import { aller, Bic, dateCourte, dateLisible, Dialogue, Icone, ICONE_TYPE, Jeton, leJour, LienNote, lisibleChemin, ouvrirMenu, ouvrirNote, ouvrirVersions, origine, petit, Ronds, route, type Choisir, type NomIcone } from './commun.tsx';
 import { aEcrire, editions, enAttente } from './edition.ts';
 import { Autour } from './graphe.tsx';
 import { useMorceaux } from './morceaux.tsx';
@@ -315,7 +315,7 @@ function Feuille({ n, second }: { n: NoteLue; second?: boolean }) {
   return (
     <T class="note" aria-label={nomNote(n)}>
       <div class="barre-note">
-        {petit.value && <button type="button" class="ui-btn ui-btn--ghost ui-btn--sm retour" onClick={() => aller('notes')}><Icone nom="arrow-left" />Notes</button>}
+        {petit.value && <button type="button" class="ui-btn ui-btn--ghost ui-btn--sm retour" onClick={() => aller(origine.value.h)}><Icone nom="arrow-left" /><span>{origine.value.nom}</span></button>}
         <span class="att chemin">{lisibleChemin(dossierDe(n.chemin)) || 'Racine du coffre'}</span>
         <span class="enreg att" role="status">{attend ? 'Enregistrement…' : <><Icone nom="check" />Enregistré</>}</span>
         {!petit.value && <Bic nom={favori ? 'Retirer des favoris' : 'Ajouter aux favoris'} icone="star" plein={favori} actif={favori} faire={() => basculerFavori(n.chemin)} />}

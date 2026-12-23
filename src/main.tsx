@@ -1,5 +1,6 @@
 import '@fontsource-variable/inter';
 import './styles/socle-shadcn.css';
+import './styles/notes.css';
 import './styles/cortex.css';
 import { effect } from '@preact/signals';
 import { render } from 'preact';

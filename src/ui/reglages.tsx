@@ -10,9 +10,12 @@ import { compte, connexionPossible, lireConnexion } from '../connexion.ts';
 import { Exemple } from './bienvenue.tsx';
 import { CompteGitHub } from './connexion.tsx';
 import { chercherMajWindows, installerMajWindows, majWindows, portable } from '../maj-windows.ts';
+import { ouvrirNotes } from '../notes.ts';
+import { NOTES } from '../notes-version.ts';
 import { pf } from '../plateforme/index.ts';
 import { activerRappels, relier } from '../rappels.ts';
 import { regler, reglages, type Reglages as TReglages } from '../reglages.ts';
+import { Telecharger } from './sauvegarde.tsx';
 import { aller, heureLisible, Icone, lisibleChemin, ouvrirNote, route, touche, type NomIcone } from './commun.tsx';
 
 /** Champ secret : la valeur enregistrée n'est jamais réaffichée. */
@@ -86,6 +89,7 @@ function UnMoteur({ m }: { m: Moteur }) {
         {m.local && pf.genre === 'web' && <p class="att">Ce serveur tourne sur ton PC. Depuis un autre appareil, les demandes passent par l’application Windows.</p>}
         {m.local && <label class="ui-field"><span class="ui-label">Adresse</span><input class="ui-input" type="url" value={v.url} onChange={(e) => poser({ url: e.currentTarget.value.trim() })} /></label>}
         <Secret nom={m.id} verifier={() => tester(true)} titre={m.local ? 'Clé (si le serveur en demande une)' : 'Clé d’accès'} {...(!m.local && { aide: pf.genre === 'web' ? 'Vérifiée dès que tu l’enregistres. Chiffrée sur cet appareil, envoyée seulement à ce service. Fixe un plafond de dépense chez lui.' : 'Vérifiée dès que tu l’enregistres. Gardée dans le coffre de Windows, envoyée seulement à ce service.' })} />
+        {m.cle && <div class="rang"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onClick={() => pf.ouvrirLien(m.cle!.page)}><Icone nom="external-link" />Créer une clé</button><span class="att">Payant à l’usage, à part d’un abonnement {m.cle.abonnement}.</span></div>}
         <label class="ui-field"><span class="ui-label">Modèle</span><select class="ui-select" value={v.modele} onChange={(e) => poser({ modele: e.currentTarget.value })}>{!v.modele && <option value="">{modeles.length ? 'À choisir' : 'Teste la connexion pour voir la liste'}</option>}{modeles.map((x) => <option key={x} value={x}>{nomModele(x)}{m.id === 'claude' && CONSEILS[x] && ` (${CONSEILS[x]})`}</option>)}</select></label>
         <div class="rang"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onClick={() => void tester()}>Tester la connexion</button>{etat && <span role="status" class={etat.ok ? 'att' : 'retard'}>{etat.t}</span>}</div>
       </div>
@@ -155,6 +159,7 @@ function Coffre() {
           <p class="att">Sur cet appareil, lisibles hors ligne : {notes.value.size} {notes.value.size > 1 ? 'notes' : 'note'}{medias > 0 && `, ${medias} ${medias > 1 ? 'fichiers joints' : 'fichier joint'}`}.</p>
           {connecte && <CompteGitHub {...connecte}>{etat}</CompteGitHub>}
           {s.etat === 'non' && !connecte && <div class="pile"><p>Retrouve tes notes sur tous tes appareils, avec toutes leurs versions, par un dépôt GitHub privé.</p><div><button type="button" class="ui-btn" onClick={() => aller('synchro')}><Icone nom="cloud-check" />{connexionPossible.value ? 'Se connecter avec GitHub' : 'Activer la synchro'}</button></div></div>}
+          <div><Telecharger /></div>
           {connecte ? null : guide.current ? <details><summary>J’ai déjà un dépôt et une clé</summary><div class="pile espace">{champs}</div></details> : champs}
           {etat && !connecte && <p class={s.etat === 'echec' ? 'retard' : 'att'} role="status">{etat}</p>}
         </>
@@ -203,7 +208,7 @@ const RACCOURCIS: [string, string][] = [
   [touche('B'), 'Gras'], [touche('I'), 'Italique'], [touche('F'), 'Chercher dans la note'], ['Alt + ↑ ou ↓', 'Déplacer le bloc'], ['Ctrl + Entrée', 'Ouvrir le lien sous le curseur'], ['Ctrl + clic', 'Ouvrir un lien à côté'],
 ];
 const Raccourcis = () => <div class="ui-card"><h2>Raccourcis clavier</h2><dl class="touches">{RACCOURCIS.map(([k, t]) => <><dt><kbd>{k}</kbd></dt><dd>{t}</dd></>)}</dl></div>;
-const Version = () => <div class="ui-card"><h2>Version</h2><p class="att">Cortex {__VERSION__}</p><MiseAJour />{pf.genre === 'windows' && <p><button type="button" class="lien" onClick={() => pf.ouvrirLien('https://github.com/gharel/cortex/releases')}>Voir les versions</button></p>}</div>;
+const Version = () => <div class="ui-card"><h2>Version</h2><p class="att">Cortex {__VERSION__}</p><MiseAJour /><div><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onClick={() => ouvrirNotes('Cortex', NOTES)}>Notes de version</button></div>{pf.genre === 'windows' && <p><button type="button" class="lien" onClick={() => pf.ouvrirLien('https://github.com/gharel/cortex/releases')}>Télécharger une autre version</button></p>}</div>;
 
 const PARTIES: { id: string; nom: string; icone: NomIcone; etat: () => string; vue: () => ComponentChildren; clavier?: boolean }[] = [
   { id: 'notes', nom: 'Notes et synchro', icone: 'cloud-check', vue: () => <Coffre />, etat: () => ({ non: 'Synchro non activée', cours: 'Synchronisation…', ok: 'Synchronisées', 'hors-ligne': 'Hors ligne', echec: 'La synchro a échoué' })[synchro.value.etat] },
