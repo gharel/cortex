@@ -146,7 +146,7 @@ export function Assistant() {
             {e.sources.length > 0 && <p class="att">Sources : {e.sources.map((s, k) => <span key={s}>{k > 0 && ', '}<LienNote chemin={s} /></span>)}</p>}
           </div>
         ))}
-        {!fil.value.length && !absent && <p class="att">La réponse ne s’appuie que sur tes notes, avec leurs liens. Les passages utiles sont envoyés à {moteur.nom}{moteur.local ? ', sur ton PC' : ''}.</p>}
+        {!fil.value.length && !absent && <p class="att">La réponse ne s’appuie que sur tes notes, avec leurs liens.</p>}
       </div>
       {!fil.value.length && !absent && sujets.length > 0 && <div class="rang">{sujets.map((q) => <button type="button" class="puce" key={q} onClick={() => demander(q)}>{q}</button>)}</div>}
       {absent ? (
@@ -160,6 +160,7 @@ export function Assistant() {
           <input class="ui-input" aria-label="Question" autocomplete="off" placeholder={fil.value.length ? 'Poser une autre question' : 'Poser une question'} value={question} onInput={(e) => poser(e.currentTarget.value)} /><button class="ui-btn" disabled={cours}>Demander</button>
         </form>
       )}
+      <p class="att">{moteur.nom}{moteur.local ? ', sur ton PC,' : ''} reçoit ta question, les notes utiles et leurs titres. Pour ranger ou modifier tes notes, les titres de toutes les autres partent aussi.</p>
     </div>
   );
   const activer = (p: Planifiee, active: boolean) => {

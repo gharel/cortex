@@ -1,5 +1,11 @@
 # Versions
 
+## 1.3.2 (23 décembre 2026)
+
+- **IA** : l’écran de question et les réglages disent ce qui part vers l’IA choisie, titres des notes compris.
+- **Images SVG** : une image du coffre s’affiche seulement comme image. Elle ne peut ni lancer un script, ni appeler un site, ni s’ouvrir comme une page.
+- **Petits écrans** : le message du bas et les pastilles ne sont plus coupés.
+
 ## 1.3.1 (23 décembre 2026)
 
 - **Vérifier le coffre** signale aussi les images et fichiers introuvables dans une note, et les prochaines actions de clients dépassées.

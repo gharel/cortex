@@ -163,7 +163,11 @@ export function Media({ chemin }: { chemin: string }) {
   }, [chemin, marque, type]);
   if (!type) return <span class="att">{chemin}</span>;
   if (!url) return <span class="att">Chargement de {nomDe(chemin)}</span>;
-  return type.startsWith('audio') ? <audio controls src={url} aria-label={nomDe(chemin)} /> : <img src={url} alt={nomDe(chemin)} />;
+  if (type.startsWith('audio')) return <audio controls src={url} aria-label={nomDe(chemin)} />;
+  // Un SVG peut contenir un script : dans une balise <img>, il ne s’exécute pas et n’appelle rien. Son adresse est retirée
+  // une fois l’image affichée, pour qu’on ne puisse pas l’ouvrir comme une page, à côté des clés gardées ici.
+  const svg = type === TYPES['svg'];
+  return <img src={url} alt={nomDe(chemin)} {...(svg && { onLoad: () => URL.revokeObjectURL(url), onError: () => URL.revokeObjectURL(url) })} />;
 }
 
 // ---------- Boîte de dialogue ----------

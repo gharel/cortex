@@ -174,7 +174,7 @@ function Rappels() {
 
 const Ia = () => {
   useEffect(() => () => sessionStorage.removeItem('cortex:ia'), []);
-  return <div class="ui-card"><h2>IA</h2><p class="att">Une seule suffit. Seules les notes utiles à ta demande lui sont envoyées.</p>{MOTEURS.map((m) => <UnMoteur key={m.id} m={m} />)}</div>;
+  return <div class="ui-card"><h2>IA</h2><p class="att">Une seule suffit. Elle reçoit ta demande, les notes utiles et leurs titres. Pour ranger ou modifier tes notes, les titres de toutes les autres et les noms de tes dossiers partent aussi.</p>{MOTEURS.map((m) => <UnMoteur key={m.id} m={m} />)}</div>;
 };
 function Dictee() {
   const r = reglages.value;
