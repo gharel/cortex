@@ -168,6 +168,12 @@ export const journal = computed(() => reglages.value.journal || nomme(/(^|[\s/])
 export const dossierModeles = computed(() => reglages.value.modeles || nomme(/(^|[\s/])(templates?|mod[eè]les)$/i) || '');
 const dans = (c: string, d: string) => d !== '' && c.startsWith(`${d}/`);
 export const estModele = (c: string): boolean => dans(c, dossierModeles.value);
+/** « 10 notes », « 10 notes et 4 modèles » : les modèles sont comptés à part partout, comme dans « Toutes les notes ». */
+export function compteNotes(): string {
+  const m = [...notes.value.keys()].filter(estModele).length;
+  const n = notes.value.size - m;
+  return `${n} ${n > 1 ? 'notes' : 'note'}${m ? ` et ${m} ${m > 1 ? 'modèles' : 'modèle'}` : ''}`;
+}
 /** Notes vivantes : ni modèle, ni archive. Seules à compter pour les tâches, les rappels et les vues. */
 export const actives = computed(() => [...notes.value.values()].filter((n) => !estModele(n.chemin) && !dans(n.chemin, archives.value)));
 /** Note où allaient les tâches ajoutées depuis Aujourd'hui avant la 1.0.0. */

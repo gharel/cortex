@@ -151,12 +151,12 @@ pub fn relier(racine: &Path, url: &str, branche: &str, auteur: (&str, &str), app
     let depot = racine.join(".git");
     // Cortex fermé pendant une récupération : ce `.git` inachevé est le sien, on repart de zéro. Les notes restent en place.
     if depot.is_dir() && depot.join(ESSAI).is_file() {
-        std::fs::remove_dir_all(&depot).map_err(|e| format!("La récupération précédente n'a pas pu être reprise : {e}"))?;
+        std::fs::remove_dir_all(&depot).map_err(|e| format!("La récupération précédente n’a pas pu être reprise : {e}"))?;
     }
     if depot.exists() {
         return Err("Ce dossier est déjà un dépôt git : choisis-en un autre.".into());
     }
-    std::fs::create_dir_all(racine).map_err(|e| format!("Le dossier n'a pas pu être créé : {e}"))?;
+    std::fs::create_dir_all(racine).map_err(|e| format!("Le dossier n’a pas pu être créé : {e}"))?;
     let vide = std::fs::read_dir(racine).map_err(|e| e.to_string())?.next().is_none();
     let faire = || -> Result<Bilan, String> {
         reussir(racine, &["init", "-q", "-b", branche])?;
@@ -231,7 +231,7 @@ fn fusionner(racine: &Path, appareil: &str, quand: &str, options: &[&str]) -> Re
         }
     }
     if etapes.is_empty() {
-        return Err(format!("Git n'a pas pu fusionner : {}{}", texte(&o.stderr), texte(&o.stdout)));
+        return Err(format!("Git n’a pas pu fusionner : {}{}", texte(&o.stderr), texte(&o.stdout)));
     }
     let mut copies = Vec::new();
     for (chemin, e) in &etapes {
@@ -271,11 +271,11 @@ pub fn nettoyer(appareil: &str) -> String {
 }
 
 pub fn synchroniser(racine: &Path, verrou: &Mutex<()>, appareil: &str, quand: &str, acces: Acces) -> Result<Bilan, String> {
-    let a = amont(racine).ok_or("Ce dossier n'est pas relié à un dépôt git.")?;
+    let a = amont(racine).ok_or("Ce dossier n’est pas relié à un dépôt git.")?;
     let appareil = &nettoyer(appareil);
     for m in ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"] {
         if racine.join(reussir(racine, &["rev-parse", "--git-path", m])?).exists() {
-            return Err("Une fusion git est déjà en cours dans ce dossier : termine-la d'abord.".into());
+            return Err("Une fusion git est déjà en cours dans ce dossier : termine-la d’abord.".into());
         }
     }
     let mut bilan = Bilan::default();
@@ -313,7 +313,7 @@ pub fn synchroniser(racine: &Path, verrou: &Mutex<()>, appareil: &str, quand: &s
         }
         let e = texte(&p.stderr);
         if !["rejected", "fetch first", "non-fast-forward", "cannot lock ref"].iter().any(|x| e.contains(x)) {
-            return Err(echec_reseau("L'envoi a échoué", &p.stderr, acces));
+            return Err(echec_reseau("L’envoi a échoué", &p.stderr, acces));
         }
     }
     Err("Trop de modifications en même temps : nouvel essai au prochain passage.".into())

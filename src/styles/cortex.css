@@ -273,7 +273,7 @@ dialog::backdrop { background: var(--overlay); }
 .jeton { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 11px; background: var(--t); color: var(--background); } .visuel img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .pied-carte .puce { min-height: 24px; padding-block: 1px; } .pied-carte .rang { gap: 4px 8px; }
 .liste-notes, .tab-tel { gap: 0; padding-block: 6px; } .liste-notes .ligne > svg.i { margin-top: 2px; color: var(--t); } .liste-notes .lien, .tab-tel .lien { font-weight: 500; text-decoration: none; } .liste-notes .lien:hover { text-decoration: underline; } .liste-notes .jr { flex: none; min-width: 84px; text-align: right; }
-.tab-tel .rang { gap: 4px 12px; margin-top: 4px; } .tab-tel .cell { max-width: 100%; } .tab-tel .champ-date { margin-left: -8px; }
+.tab-tel .rang { gap: 4px 12px; margin-top: 4px; } .tab-tel .cell { max-width: 100%; } .tab-tel .champ-date { margin-left: -8px; } .tab-tel .datee { display: flex; align-items: center; gap: 6px; } .tab-tel .datee .champ-date { margin-left: -6px; }
 .corriger { align-items: center; flex-wrap: wrap; } .corriger > div { flex: 1 1 220px; } .encadre { flex: 0 1 auto; min-width: 150px; max-width: 100%; } .encadre > :is(select:not([data-t]), input, .champ-date) { border: 1px solid var(--input); border-radius: 8px; }
 .pied-carte { display: grid; gap: 4px; padding: 12px 14px; overflow-wrap: anywhere; }
 

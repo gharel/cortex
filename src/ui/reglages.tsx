@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { acces, lireCles, manque, moteurDe } from '../assistant.ts';
 import { listerModeles, MOTEURS, nomModele, type IdMoteur, type Moteur } from '../coeur/ia.ts';
 import { estNote } from '../coeur/chemins.ts';
-import { archives, boite, creerNote, dire, direErreur, dossierModeles, dossiers, DOSSIERS_NEUFS, fichiers, journal, lancerSynchro, notes, ouvert, relire, synchro } from '../etat.ts';
+import { archives, boite, compteNotes, creerNote, dire, direErreur, dossierModeles, dossiers, DOSSIERS_NEUFS, fichiers, journal, lancerSynchro, notes, ouvert, relire, synchro } from '../etat.ts';
 import { abonnerMaj, appliquerMaj, etatMaj, majOccupee, rechercherMaj, TEXTES_MAJ } from '../maj.ts';
 import { compte, connexionPossible, lireConnexion } from '../connexion.ts';
 import { Exemple } from './bienvenue.tsx';
@@ -156,7 +156,7 @@ function Coffre() {
         </>
       ) : (
         <>
-          <p class="att">Sur cet appareil, lisibles hors ligne : {notes.value.size} {notes.value.size > 1 ? 'notes' : 'note'}{medias > 0 && `, ${medias} ${medias > 1 ? 'fichiers joints' : 'fichier joint'}`}.</p>
+          <p class="att">Sur cet appareil, lisibles hors ligne : {compteNotes()}{medias > 0 && `, ${medias} ${medias > 1 ? 'fichiers joints' : 'fichier joint'}`}.</p>
           {connecte && <CompteGitHub {...connecte}>{etat}</CompteGitHub>}
           {s.etat === 'non' && !connecte && <div class="pile"><p>Retrouve tes notes sur tous tes appareils, avec toutes leurs versions, par un dépôt GitHub privé.</p><div><button type="button" class="ui-btn" onClick={() => aller('synchro')}><Icone nom="cloud-check" />{connexionPossible.value ? 'Se connecter avec GitHub' : 'Activer la synchro'}</button></div></div>}
           <div><Telecharger /></div>

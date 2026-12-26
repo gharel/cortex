@@ -44,7 +44,9 @@ test('premier lancement : l’exemple s’ajoute, puis se retire en gardant ce q
 test('premier lancement : structure prête, avec ses dossiers même vides', async ({ page }) => {
   await ouvrir(page);
   await page.getByRole('button', { name: /Partir d’une structure prête/ }).click();
-  await expect(page.locator('#avis')).toContainText('Structure créée');
+  await expect(page.locator('#avis')).toContainText('Structure créée : sept dossiers');
+  await aller(page, 'reglages/notes');
+  await expect(page.getByText('0 note et 4 modèles')).toBeVisible();
   await aller(page, 'notes');
   for (const d of ['À trier', 'Projets', 'Clients', 'Ressources', 'Archives', 'Journal', 'Modèles']) await expect(page.getByRole('navigation', { name: 'Dossiers' }).first().getByRole('button', { name: new RegExp(`^${d}`) })).toBeVisible();
 });

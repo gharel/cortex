@@ -1,5 +1,14 @@
 # Versions
 
+## 1.5.1 (27 décembre 2026)
+
+- **Tableaux sur téléphone** : la date porte le nom de son champ (« Échéance », « Prochaine action »).
+- **Compte des notes** : les modèles sont comptés à part, dans les réglages, la copie ZIP et l’activation de la synchro. La structure prête annonce sept dossiers.
+- **Accords** : « note créée le » sous le titre d’une note, « supprimée » dans la corbeille pour une note.
+- **Petit écran** : l’aide du champ « Chercher ou agir » n’est plus coupée.
+- **Adresse introuvable** : page en français, avec retour à l’accueil.
+- **Windows** : apostrophes typographiques dans les messages d’erreur.
+
 ## 1.5.0 (24 décembre 2026)
 
 - **Sans synchro, sur le web** : Cortex prévient que les notes ne sont que dans ce navigateur, avec de quoi activer la synchro ou télécharger une copie de tout le coffre.

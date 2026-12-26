@@ -142,7 +142,11 @@ const CACHEES = [...DISCRETES, 'transcription', 'page'];
 function identite(n: NoteLue): string {
   const [type, periode, creee, modifiee] = ['type', 'periode', 'created', 'updated'].map((k) => valeur(n, k)) as [string, string, string, string];
   const date = (j: string, t: string) => (DATES.test(j) ? `${t} ${leJour(j)}` : '');
-  const l = [type && nomValeur(type), periode && nomValeur(periode).toLowerCase(), date(creee, 'créée'), modifiee !== creee && date(modifiee, 'modifiée')].filter(Boolean).join(', ');
+  const avant = [type && nomValeur(type), periode && nomValeur(periode).toLowerCase()].filter(Boolean);
+  const dates = [date(creee, 'créée'), modifiee !== creee && date(modifiee, 'modifiée')].filter(Boolean).join(', ');
+  // « Projet, note créée le… » : l’accord se fait avec « note », quel que soit le type.
+  if (dates && avant.at(-1) === 'Note') avant.pop();
+  const l = [...avant, dates && `note ${dates}`].filter(Boolean).join(', ');
   return l.charAt(0).toUpperCase() + l.slice(1);
 }
 /** Donne à une note le type d'un modèle, avec les propriétés qui lui manquent. */

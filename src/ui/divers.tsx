@@ -21,7 +21,7 @@ export function Corbeille() {
       <div><h1>Corbeille</h1><p class="att">Ce que tu supprimes sur cet appareil reste ici jusqu’à ce que tu vides la corbeille.</p></div>
       {l.length > 0 ? (
         <>
-          <div class="ui-card"><ul>{l.map((x) => <li class="ligne" key={x.chemin}><div>{nom(x.chemin)}<p class="att">{lisibleChemin(dossierDe(x.chemin)) || 'Racine du coffre'}{x.quand > 0 && `, supprimé ${leJour(jourLocal(new Date(x.quand)))}`}</p></div><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" aria-label={`Restaurer ${nom(x.chemin)}`} onClick={() => rendre(x.chemin)}><Icone nom="rotate-ccw" />Restaurer</button></li>)}</ul></div>
+          <div class="ui-card"><ul>{l.map((x) => <li class="ligne" key={x.chemin}><div>{nom(x.chemin)}<p class="att">{lisibleChemin(dossierDe(x.chemin)) || 'Racine du coffre'}{x.quand > 0 && `, ${estNote(x.chemin) ? 'supprimée' : 'supprimé'} ${leJour(jourLocal(new Date(x.quand)))}`}</p></div><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" aria-label={`Restaurer ${nom(x.chemin)}`} onClick={() => rendre(x.chemin)}><Icone nom="rotate-ccw" />Restaurer</button></li>)}</ul></div>
           <div><button type="button" class="ui-btn ui-btn--outline" onClick={() => poser(true)}><Icone nom="trash-2" />Vider la corbeille</button></div>
         </>
       ) : <p class="vide">La corbeille est vide.</p>}

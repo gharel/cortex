@@ -13,7 +13,7 @@ export const neuf = computed(() => !notes.value.size && synchro.value.etat !== '
 type Depart = 'exemple' | 'structure' | 'vide' | 'reprendre';
 const CHOIX: [Depart, string, string, NomIcone, Teinte][] = [
   ['exemple', 'Découvrir avec un exemple', 'Dix notes reliées : projets, clients, tâches. Tu les retires en un geste.', 'book-open', 'projet'],
-  ['structure', 'Partir d’une structure prête', 'Dossiers À trier, Projets, Clients, Ressources, Journal et Archives, avec quatre modèles.', 'folder-plus', 'client'],
+  ['structure', 'Partir d’une structure prête', 'Dossiers À trier, Projets, Clients, Ressources, Journal, Archives et Modèles, avec quatre modèles de notes.', 'folder-plus', 'client'],
   ['vide', 'Commencer vide', 'Une seule note, et tu organises à ta façon.', 'file-text', 'ressource'],
   ['reprendre', 'Reprendre mes notes', pf.genre === 'web' ? 'Depuis ton dépôt GitHub. Dans l’application Windows, aussi depuis un dossier.' : 'Depuis un dossier de ce PC, Obsidian compris. Rien n’est converti.', 'cloud-check', 'cr'],
 ];
@@ -28,7 +28,7 @@ export function Bienvenue() {
         dire('Exemple ajouté : dix notes à explorer.', { action: { nom: 'Retirer', faire: () => retirer() } });
       } else if (k === 'structure') {
         await creerStructure();
-        dire('Structure créée : six dossiers et quatre modèles.');
+        dire('Structure créée : sept dossiers, dont « Modèles » avec ses quatre modèles.');
       } else if (k === 'vide') return await creerEtOuvrir('Ma première note', boite.value);
       else if (pf.genre === 'web') return aller('synchro/reprendre');
       else if (connexionPossible.value) return aller('synchro/source');

@@ -2,6 +2,13 @@
 import type { NoteVersion } from './notes.ts';
 
 export const NOTES: NoteVersion[] = [
+  { version: '1.5.1', date: '27 décembre 2026', points: [
+    'Sur téléphone, les tableaux écrivent « Échéance » ou « Prochaine action » devant la date.',
+    'Les modèles sont comptés à part partout : tu retrouves le même nombre de notes d’un écran à l’autre.',
+    'Sous le titre d’une note et dans la corbeille, les accords sont justes.',
+    'Sur petit écran, l’aide du champ « Chercher ou agir » n’est plus coupée.',
+    'Une adresse introuvable affiche une page en français.',
+  ] },
   { version: '1.5.0', date: '24 décembre 2026', points: [
     'Sans synchro, Cortex te prévient que tes notes ne sont que dans ce navigateur, et te laisse en télécharger une copie.',
     'Sur téléphone, la flèche d’une note te ramène à la liste d’où tu viens, avec son nom.',
@@ -63,8 +70,5 @@ export const NOTES: NoteVersion[] = [
   ] },
   { version: '0.3.0', date: '22 décembre 2026', points: [
     'Sur Windows, Cortex cherche et télécharge seul ses nouvelles versions, puis propose de redémarrer.',
-  ] },
-  { version: '0.2.1', date: '22 décembre 2026', points: [
-    'La page web demande aux moteurs de recherche et aux robots d’IA de ne pas l’indexer.',
   ] },
 ];

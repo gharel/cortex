@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { jourLocal } from '../coeur/taches.ts';
 import { zip } from '../coeur/zip.ts';
-import { dire, direErreur, estModele, fichiers, notes, synchro } from '../etat.ts';
+import { compteNotes, dire, direErreur, estModele, fichiers, notes, synchro } from '../etat.ts';
 import { exemple } from '../exemple.ts';
 import { pf } from '../plateforme/index.ts';
 import { aller, Icone } from './commun.tsx';
@@ -21,7 +21,7 @@ async function telecharger(): Promise<void> {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  dire(`Copie préparée : ${notes.value.size} ${notes.value.size > 1 ? 'notes' : 'note'}, dans un fichier ZIP.`);
+  dire(`Copie préparée : ${compteNotes()}, dans un fichier ZIP.`);
 }
 export function Telecharger() {
   const [occupe, poser] = useState(false);

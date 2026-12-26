@@ -24,7 +24,7 @@ struct Etat {
 }
 impl Etat {
     fn racine(&self) -> Result<PathBuf, String> {
-        self.racine.read().unwrap_or_else(PoisonError::into_inner).clone().ok_or_else(|| "Aucun dossier de notes n'est ouvert.".into())
+        self.racine.read().unwrap_or_else(PoisonError::into_inner).clone().ok_or_else(|| "Aucun dossier de notes n’est ouvert.".into())
     }
 }
 fn memoire(app: &AppHandle) -> Result<PathBuf, String> {
@@ -46,7 +46,7 @@ fn dossier(etat: State<'_, Etat>) -> Option<String> {
 fn ouvrir_dossier(app: AppHandle, etat: State<'_, Etat>, dossier: String) -> Result<String, String> {
     let d = PathBuf::from(&dossier);
     if !d.is_absolute() || !d.is_dir() {
-        return Err("Ce dossier n'existe pas.".into());
+        return Err("Ce dossier n’existe pas.".into());
     }
     let m = memoire(&app)?;
     fs::create_dir_all(m.parent().unwrap_or(&m)).map_err(|e| e.to_string())?;
@@ -61,7 +61,7 @@ fn creer_dossier(app: AppHandle, etat: State<'_, Etat>) -> Result<String, String
         Some(p) => portable::a_ouvrir(p, "Mes notes"),
         None => app.path().document_dir().map_err(|e| e.to_string())?.join("Cortex"),
     };
-    fs::create_dir_all(&d).map_err(|e| format!("Le dossier n'a pas pu être créé : {e}"))?;
+    fs::create_dir_all(&d).map_err(|e| format!("Le dossier n’a pas pu être créé : {e}"))?;
     ouvrir_dossier(app, etat, d.display().to_string())
 }
 #[tauri::command(async)]
@@ -121,7 +121,7 @@ fn proposer_dossier(app: AppHandle, nom: String, parent: Option<String>) -> Resu
         (None, None) => app.path().document_dir().map_err(|e| e.to_string())?,
     };
     if !parent.is_absolute() || !parent.is_dir() {
-        return Err("Ce dossier n'existe pas.".into());
+        return Err("Ce dossier n’existe pas.".into());
     }
     Ok(dossier_libre(&parent, &nom).display().to_string())
 }
@@ -293,7 +293,7 @@ pub fn lancer() {
             secret, poser_secret, chercher_maj, telecharger_maj, installer_maj
         ])
         .run(contexte)
-        .expect("Cortex n'a pas pu démarrer");
+        .expect("Cortex n’a pas pu démarrer");
 }
 
 #[cfg(test)]

@@ -51,7 +51,7 @@ fn resoudre(racine: &Path, chemin: &str) -> Result<PathBuf, String> {
 
 pub fn lister(racine: &Path) -> Result<Vec<Fichier>, String> {
     let mut r = Vec::new();
-    parcourir(racine, "", &mut r).map_err(|e| format!("Le dossier des notes n'est pas lisible : {e}"))?;
+    parcourir(racine, "", &mut r).map_err(|e| format!("Le dossier des notes n’est pas lisible : {e}"))?;
     Ok(r)
 }
 fn parcourir(dossier: &Path, prefixe: &str, r: &mut Vec<Fichier>) -> std::io::Result<()> {
@@ -78,7 +78,7 @@ fn octets(p: &Path) -> Result<Option<Vec<u8>>, String> {
     match fs::read(p) {
         Ok(o) => Ok(Some(o)),
         Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Ok(None),
-        Err(e) => Err(format!("« {} » n'est pas lisible : {e}", p.display())),
+        Err(e) => Err(format!("« {} » n’est pas lisible : {e}", p.display())),
     }
 }
 pub fn lire(racine: &Path, chemin: &str) -> Result<Option<String>, String> {
@@ -98,7 +98,7 @@ pub fn remplacer(cible: &Path, contenu: &[u8]) -> Result<(), String> {
     })();
     essai.map_err(|e| {
         let _ = fs::remove_file(&tmp);
-        format!("« {} » n'a pas pu être enregistré : {e}", cible.display())
+        format!("« {} » n’a pas pu être enregistré : {e}", cible.display())
     })
 }
 fn inchange(cible: &Path, attendu: &str) -> Result<bool, String> {
@@ -132,7 +132,7 @@ pub fn supprimer(racine: &Path, chemin: &str, attendu: &str) -> Result<bool, Str
     if cible.exists() {
         let corbeille = libre(racine.join(".trash").join(chemin));
         fs::create_dir_all(corbeille.parent().ok_or("Chemin refusé.")?).map_err(|e| e.to_string())?;
-        fs::rename(&cible, &corbeille).map_err(|e| format!("« {chemin} » n'a pas pu être supprimé : {e}"))?;
+        fs::rename(&cible, &corbeille).map_err(|e| format!("« {chemin} » n’a pas pu être supprimé : {e}"))?;
         // La date du fichier devient celle de sa suppression, montrée dans la corbeille. Un échec est sans gravité.
         let _ = fs::File::options().write(true).open(&corbeille).and_then(|f| f.set_modified(SystemTime::now()));
     }
@@ -145,7 +145,7 @@ pub fn retirer(racine: &Path, chemin: &str, attendu: &str) -> Result<bool, Strin
         return Ok(false);
     }
     if cible.exists() {
-        fs::remove_file(&cible).map_err(|e| format!("« {chemin} » n'a pas pu être retiré : {e}"))?;
+        fs::remove_file(&cible).map_err(|e| format!("« {chemin} » n’a pas pu être retiré : {e}"))?;
     }
     Ok(true)
 }
@@ -173,17 +173,17 @@ pub fn corbeille(racine: &Path) -> Result<Vec<Jete>, String> {
 pub fn restaurer(racine: &Path, chemin: &str) -> Result<String, String> {
     let source = resoudre(&trash(racine).ok_or("La corbeille est vide.")?, chemin)?;
     if !source.is_file() {
-        return Err("Ce fichier n'est plus dans la corbeille.".into());
+        return Err("Ce fichier n’est plus dans la corbeille.".into());
     }
     let cible = libre(resoudre(racine, chemin)?);
     fs::create_dir_all(cible.parent().ok_or("Chemin refusé.")?).map_err(|e| e.to_string())?;
-    fs::rename(&source, &cible).map_err(|e| format!("« {chemin} » n'a pas pu être restauré : {e}"))?;
+    fs::rename(&source, &cible).map_err(|e| format!("« {chemin} » n’a pas pu être restauré : {e}"))?;
     let relatif = cible.strip_prefix(racine).map_err(|e| e.to_string())?;
     Ok(relatif.to_string_lossy().replace('\\', "/"))
 }
 /// Supprime la corbeille pour de bon.
 pub fn vider(racine: &Path) -> Result<(), String> {
-    trash(racine).map_or(Ok(()), |t| fs::remove_dir_all(t).map_err(|e| format!("La corbeille n'a pas pu être vidée : {e}")))
+    trash(racine).map_or(Ok(()), |t| fs::remove_dir_all(t).map_err(|e| format!("La corbeille n’a pas pu être vidée : {e}")))
 }
 
 #[cfg(test)]

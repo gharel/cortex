@@ -88,7 +88,7 @@ function Tableau({ v, l, c, poser }: { v: TVue; l: NoteLue[]; c: Choix; poser: (
             <li class="ligne" key={n.chemin}><div>
               <LienNote chemin={n.chemin} />
               {infos.length > 0 && <p class="att deux-lignes">{infos.join(' · ')}</p>}
-              <div class="rang">{[v.statut, v.jour].filter((k) => k && (v.colonnes.includes(k))).map((k) => <span class="cell" key={k}><ChampPropriete n={n} cle={k} annonce /></span>)}</div>
+              <div class="rang">{[v.statut, v.jour].filter((k) => k && (v.colonnes.includes(k))).map((k) => <span class={k === v.jour ? 'cell datee' : 'cell'} key={k}>{k === v.jour && <span class="att" aria-hidden="true">{nomChamp(k)}</span>}<ChampPropriete n={n} cle={k} annonce /></span>)}</div>
             </div></li>
           );
         })}</ul>{suite}

@@ -6,7 +6,7 @@ import { ConnexionFinie, ConnexionMuette, demander, interroger, PAGE_CODE, type 
 import { depotsOuverts, preparerDepot, type Ouverts } from '../coeur/github.ts';
 import { jourLocal } from '../coeur/taches.ts';
 import { arrivee, connexionPossible, envoiDe, garderConnexion, garderDemande, jetonDe, lireConnexion, lireDemande, pageAcces } from '../connexion.ts';
-import { dire, direErreur, lancerSynchro, notes, ouvert, relire, synchro } from '../etat.ts';
+import { compteNotes, dire, direErreur, lancerSynchro, notes, ouvert, relire, synchro } from '../etat.ts';
 import { exemple, modifiees, retirerExemple } from '../exemple.ts';
 import { pf } from '../plateforme/index.ts';
 import { regler, reglages } from '../reglages.ts';
@@ -173,7 +173,7 @@ function Confirmer() {
       etape.value = 'depart';
       ouverts.value = null;
       aller('jour');
-      dire(`Synchro activée : ${pluriel(notes.value.size, 'note')}, sur cet appareil et dans ton dépôt privé.`);
+      dire(`Synchro activée : ${compteNotes()}, sur cet appareil et dans ton dépôt privé.`);
     } catch (e) {
       regler(avant);
       etape.value = 'depot';

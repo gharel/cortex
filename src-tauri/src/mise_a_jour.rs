@@ -28,7 +28,7 @@ pub fn installe() -> bool {
 /// Numéro de la version plus récente, s'il y en a une.
 pub async fn chercher(app: &AppHandle) -> Result<Option<String>, String> {
     if !installe() && crate::portable::donnees().is_none() {
-        return Err("Cette copie de Cortex n'est pas installée : elle ne se met pas à jour.".into());
+        return Err("Cette copie de Cortex n’est pas installée : elle ne se met pas à jour.".into());
     }
     let u = app.updater_builder().timeout(Duration::from_secs(20)).build().map_err(|e| e.to_string())?;
     let trouvee = u.check().await.map_err(|e| e.to_string())?;
@@ -62,8 +62,8 @@ pub async fn telecharger(app: &AppHandle) -> Result<(), String> {
 pub fn installer(app: &AppHandle, relancer: bool) -> Result<(), String> {
     let etat = app.state::<MiseAJour>();
     let g = etat.garde();
-    let Some((maj, Some(octets))) = &*g else { return Err("Aucune mise à jour n'est prête.".into()) };
-    maj.clone().restart_after_install(relancer).install(octets).map_err(|e| format!("La mise à jour n'a pas pu s'installer : {e}"))
+    let Some((maj, Some(octets))) = &*g else { return Err("Aucune mise à jour n’est prête.".into()) };
+    maj.clone().restart_after_install(relancer).install(octets).map_err(|e| format!("La mise à jour n’a pas pu s’installer : {e}"))
 }
 
 #[cfg(test)]

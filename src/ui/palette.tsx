@@ -71,7 +71,7 @@ function Fenetre() {
   return (
     <dialog ref={r} class="palette" aria-label="Chercher ou agir" onClose={fermer} onClick={(e) => void (e.target === r.current && fermer())}>
       <div class="palette-tete"><Icone nom="search" />
-        <input autofocus role="combobox" aria-expanded="true" aria-controls="resultats" aria-autocomplete="list" {...(l.length && { 'aria-activedescendant': `r-${i}` })} aria-label="Chercher ou agir" placeholder="Chercher une note ou une action" autocomplete="off" spellcheck={false} enterkeyhint="go" value={q} onInput={(e) => (poser(e.currentTarget.value), choisir(0))} onKeyDown={(e) => {
+        <input autofocus role="combobox" aria-expanded="true" aria-controls="resultats" aria-autocomplete="list" {...(l.length && { 'aria-activedescendant': `r-${i}` })} aria-label="Chercher ou agir" placeholder={petit.value ? 'Note ou action' : 'Chercher une note ou une action'} autocomplete="off" spellcheck={false} enterkeyhint="go" value={q} onInput={(e) => (poser(e.currentTarget.value), choisir(0))} onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.isComposing) agir(l[i]);
           else if (e.key === 'ArrowDown') choisir((i + 1) % l.length);
           else if (e.key === 'ArrowUp') choisir((i + l.length - 1) % l.length);

@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { depotsPrives, preparerDepot } from '../coeur/github.ts';
 import { garderConnexion } from '../connexion.ts';
-import { dire, lancerSynchro, notes, synchro } from '../etat.ts';
+import { compteNotes, dire, lancerSynchro, notes, synchro } from '../etat.ts';
 import { pf } from '../plateforme/index.ts';
 import { regler, reglages } from '../reglages.ts';
 import { aller, Icone } from './commun.tsx';
@@ -56,7 +56,7 @@ export function ActiverSynchro({ reprise }: { reprise: boolean }) {
       }
       localStorage.removeItem(ETAPE);
       aller('jour');
-      dire(notes.value.size > 1 ? `Synchro activée : ${notes.value.size} notes, sur cet appareil et dans ton dépôt privé.` : 'Synchro activée.');
+      dire(notes.value.size > 1 ? `Synchro activée : ${compteNotes()}, sur cet appareil et dans ton dépôt privé.` : 'Synchro activée.');
     } catch (e) {
       poserEtat({ t: e instanceof TypeError ? 'Pas de réponse de GitHub : vérifie ta connexion.' : e instanceof Error ? e.message : String(e), erreur: true });
     }
